@@ -10,7 +10,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { AttendanceStatus, CommitteeState, VoteChoice } from '../types/mun';
+import { COMMITTEE_PRESETS } from '../data/presets';
+import { AttendanceStatus, CommitteeState, PresetId, VoteChoice } from '../types/mun';
 import { calculateVoteTallies } from '../utils/calculations';
 
 interface RollCallViewProps {
@@ -24,6 +25,8 @@ interface RollCallViewProps {
   onResetVotes: () => void;
   onRecordVote: (title: string) => void;
   onClearHistory: () => void;
+  onLoadPreset: (preset: PresetId) => void;
+  onOpenSettings: () => void;
 }
 
 const VOTE_LABELS: Record<Exclude<VoteChoice, null>, string> = {
@@ -47,6 +50,8 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
   onResetVotes,
   onRecordVote,
   onClearHistory,
+  onLoadPreset,
+  onOpenSettings,
 }) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | AttendanceStatus>('all');
@@ -68,7 +73,6 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
     });
   }, [state.delegations, search, filter]);
 
-  // Eligible delegations for Guided Roll Call Vote: unvoted first, then Passes (Round 2)
   const guidedQueue = useMemo(() => {
     const eligible = state.delegations.filter((d) => d.attendance !== 'absent');
     const round1 = eligible.filter((d) => d.vote === null);
@@ -85,7 +89,6 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
     }
   }, [guidedIndex, guidedQueue.length]);
 
-  // Keyboard shortcuts during Guided Roll Call Vote
   useEffect(() => {
     if (guidedIndex === null || !activeGuidedDel) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -128,13 +131,13 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
       : 0;
 
   return (
-    <div className="roll-call-grid">
-      {/* Main Table Card */}
-      <div className="cosmos-card">
-        <div className="cosmos-card__header">
-          <h2 className="cosmos-card__title">
+    <div className="workspace-grid">
+      {/* Main Table Panel */}
+      <div className="panel">
+        <div className="panel__header">
+          <h2 className="panel__title">
             Member States Roll Call &amp; Voting
-            <span className="slds-badge slds-badge--neutral tabular-nums">
+            <span className="tag tag--neutral tabular-nums">
               {state.delegations.length} Total
             </span>
           </h2>
@@ -142,9 +145,7 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
           <div className="flex-row flex-wrap">
             <button
               type="button"
-              className={`slds-pill-btn slds-pill-btn--sm ${
-                guidedIndex !== null ? 'slds-pill-btn--danger' : 'slds-pill-btn--brand'
-              }`}
+              className={`btn btn--sm ${guidedIndex !== null ? 'btn--against' : 'btn--primary'}`}
               disabled={tally.totalPresent === 0}
               onClick={() => setGuidedIndex((v) => (v === null ? 0 : null))}
             >
@@ -154,14 +155,16 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
 
             <button
               type="button"
-              className="slds-pill-btn slds-pill-btn--sm"
+              className="btn btn--sm"
+              disabled={state.delegations.length === 0}
               onClick={() => onSetAllAttendance('present')}
             >
               All Present
             </button>
             <button
               type="button"
-              className="slds-pill-btn slds-pill-btn--sm"
+              className="btn btn--sm"
+              disabled={state.delegations.length === 0}
               onClick={() => onSetAllAttendance('absent')}
             >
               All Absent
@@ -173,16 +176,18 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
         {guidedIndex !== null && activeGuidedDel && (
           <div className="guided-banner" role="region" aria-label="Guided Roll Call Vote">
             <div>
-              <div className="flex-row" style={{ marginBottom: '0.2rem' }}>
-                <span className="slds-badge slds-badge--info">
+              <div className="flex-row" style={{ marginBottom: '0.25rem' }}>
+                <span className="tag tag--gsl">
                   {activeGuidedDel.vote === 'pass' ? 'Round 2 (Passed)' : 'Round 1'}
                 </span>
-                <span className="text-muted" style={{ fontSize: '0.78rem' }}>
+                <span className="text-muted tabular-nums" style={{ fontSize: '0.78rem' }}>
                   {guidedQueue.length} remaining
                 </span>
               </div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{activeGuidedDel.name}</div>
-              <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+              <div style={{ fontFamily: 'var(--font-display)', fontSize: '1.35rem', fontWeight: 600 }}>
+                {activeGuidedDel.name}
+              </div>
+              <div className="text-muted" style={{ fontSize: '0.76rem' }}>
                 Shortcuts: <code>F</code> For · <code>Shift+F</code> For w/ R · <code>A</code>{' '}
                 Against · <code>Shift+A</code> Against w/ R · <code>B</code> Abstain ·{' '}
                 <code>P</code> Pass
@@ -192,35 +197,35 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
             <div className="flex-row flex-wrap">
               <button
                 type="button"
-                className="slds-pill-btn slds-pill-btn--success slds-pill-btn--sm"
+                className="btn btn--for btn--sm"
                 onClick={() => onSetVote(activeGuidedDel.id, 'for')}
               >
                 For (F)
               </button>
               <button
                 type="button"
-                className="slds-pill-btn slds-pill-btn--sm"
+                className="btn btn--sm"
                 onClick={() => onSetVote(activeGuidedDel.id, 'for_with_rights')}
               >
                 For w/ Rights
               </button>
               <button
                 type="button"
-                className="slds-pill-btn slds-pill-btn--danger slds-pill-btn--sm"
+                className="btn btn--against btn--sm"
                 onClick={() => onSetVote(activeGuidedDel.id, 'against')}
               >
                 Against (A)
               </button>
               <button
                 type="button"
-                className="slds-pill-btn slds-pill-btn--sm"
+                className="btn btn--sm"
                 onClick={() => onSetVote(activeGuidedDel.id, 'against_with_rights')}
               >
                 Against w/ Rights
               </button>
               <button
                 type="button"
-                className="slds-pill-btn slds-pill-btn--warning slds-pill-btn--sm"
+                className="btn btn--warning btn--sm"
                 disabled={
                   state.enforcePVNoAbstain &&
                   activeGuidedDel.attendance === 'present_and_voting'
@@ -232,7 +237,7 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
               {activeGuidedDel.vote !== 'pass' && (
                 <button
                   type="button"
-                  className="slds-pill-btn slds-pill-btn--sm"
+                  className="btn btn--sm"
                   onClick={() => onSetVote(activeGuidedDel.id, 'pass')}
                 >
                   Pass (P)
@@ -244,9 +249,9 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
 
         {/* Filter & Add Toolbar */}
         <div
-          className="cosmos-card__body"
+          className="panel__body"
           style={{
-            borderBottom: '1px solid var(--slds-g-color-border-1)',
+            borderBottom: '1px solid var(--border-subtle)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -263,12 +268,12 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
                   left: '10px',
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  color: 'var(--slds-g-color-on-surface-3)',
+                  color: 'var(--ink-muted)',
                 }}
               />
               <input
                 type="text"
-                className="slds-input"
+                className="field-input"
                 style={{ paddingLeft: '2rem', width: '210px' }}
                 placeholder="Search Member State..."
                 value={search}
@@ -288,9 +293,7 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
                 <button
                   key={key}
                   type="button"
-                  className={`slds-pill-btn slds-pill-btn--xs ${
-                    filter === key ? 'is-selected' : ''
-                  }`}
+                  className={`btn btn--xs ${filter === key ? 'is-selected' : ''}`}
                   onClick={() => setFilter(key)}
                 >
                   {label}
@@ -302,231 +305,276 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
           <form onSubmit={handleAdd} className="flex-row">
             <input
               type="text"
-              className="slds-input"
+              className="field-input"
               style={{ width: '185px' }}
               placeholder="Add delegation..."
               value={newDelName}
               onChange={(e) => setNewDelName(e.target.value)}
             />
-            <button type="submit" className="slds-pill-btn slds-pill-btn--brand slds-pill-btn--sm">
+            <button type="submit" className="btn btn--primary btn--sm">
               <Plus size={14} />
               <span>Add</span>
             </button>
           </form>
         </div>
 
-        {/* Data Table */}
-        <div className="slds-table-wrap">
-          <table className="slds-table">
-            <thead>
-              <tr>
-                <th>Member State</th>
-                <th>Attendance</th>
-                <th>Voting Results</th>
-                <th style={{ width: '48px' }}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredDelegations.length === 0 ? (
+        {/* Empty Blank Committee Quick-Start OR Data Table */}
+        {state.delegations.length === 0 ? (
+          <div className="panel__body" style={{ padding: '1.75rem 1.35rem' }}>
+            <div style={{ marginBottom: '1.1rem' }}>
+              <div
+                style={{
+                  fontFamily: 'var(--font-display)',
+                  fontSize: '1.45rem',
+                  fontWeight: 600,
+                  marginBottom: '0.25rem',
+                }}
+              >
+                Blank Committee Ready
+              </div>
+              <p className="text-muted" style={{ margin: 0, maxWidth: '62ch' }}>
+                Add individual Member States above, import an existing WUMUN Excel workbook in
+                Settings, or initialize one of the four preset committees below.
+              </p>
+            </div>
+
+            <div className="preset-grid" style={{ marginBottom: '1rem' }}>
+              {COMMITTEE_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="preset-tile"
+                  onClick={() => onLoadPreset(preset.id)}
+                >
+                  <span className="preset-tile__code">{preset.code}</span>
+                  <span className="preset-tile__name">{preset.label}</span>
+                  <span className="preset-tile__meta">{preset.subtitle}</span>
+                </button>
+              ))}
+            </div>
+
+            <button type="button" className="btn btn--sm" onClick={onOpenSettings}>
+              Open Settings / Import .xlsx or Bulk Roster
+            </button>
+          </div>
+        ) : (
+          <div className="ledger-table-wrap">
+            <table className="ledger-table">
+              <thead>
                 <tr>
-                  <td colSpan={4} style={{ textAlign: 'center', padding: '2rem' }} className="text-muted">
-                    No Member States match the current filter.
-                  </td>
+                  <th>Member State</th>
+                  <th>Attendance</th>
+                  <th>Voting Results</th>
+                  <th style={{ width: '48px' }}></th>
                 </tr>
-              ) : (
-                filteredDelegations.map((del) => {
-                  const isAbsent = del.attendance === 'absent';
-                  const isPV = del.attendance === 'present_and_voting';
-                  const abstainDisabled = isAbsent || (state.enforcePVNoAbstain && isPV);
-                  const isGuidedTarget = activeGuidedDel?.id === del.id;
-
-                  return (
-                    <tr
-                      key={del.id}
-                      className={`${isAbsent ? 'is-absent' : ''} ${
-                        isGuidedTarget ? 'is-active-guided' : ''
-                      }`}
+              </thead>
+              <tbody>
+                {filteredDelegations.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={4}
+                      style={{ textAlign: 'center', padding: '2rem' }}
+                      className="text-muted"
                     >
-                      <td>
-                        <div className="flex-row" style={{ gap: '0.45rem' }}>
-                          <span style={{ fontWeight: 600 }}>{del.name}</span>
-                          {state.enableP5Veto && (
-                            <button
-                              type="button"
-                              onClick={() => onToggleP5(del.id)}
-                              className={`slds-badge ${
-                                del.isP5 ? 'slds-badge--gold' : 'slds-badge--neutral'
-                              }`}
-                              style={{ border: 'none', cursor: 'pointer' }}
-                              title="Toggle P5 Veto power"
-                            >
-                              {del.isP5 ? 'P5' : '+P5'}
-                            </button>
-                          )}
-                        </div>
-                      </td>
+                      No Member States match the current filter.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredDelegations.map((del) => {
+                    const isAbsent = del.attendance === 'absent';
+                    const isPV = del.attendance === 'present_and_voting';
+                    const abstainDisabled = isAbsent || (state.enforcePVNoAbstain && isPV);
+                    const isGuidedTarget = activeGuidedDel?.id === del.id;
 
-                      <td>
-                        <div className="segmented-group" role="group" aria-label={`Attendance for ${del.name}`}>
-                          <button
-                            type="button"
-                            className={`segmented-btn ${
-                              del.attendance === 'present' ? 'is-present' : ''
-                            }`}
-                            onClick={() => onSetAttendance(del.id, 'present')}
-                          >
-                            Present
-                          </button>
-                          <button
-                            type="button"
-                            className={`segmented-btn ${
-                              del.attendance === 'present_and_voting' ? 'is-pv' : ''
-                            }`}
-                            onClick={() => onSetAttendance(del.id, 'present_and_voting')}
-                          >
-                            P &amp; V
-                          </button>
-                          <button
-                            type="button"
-                            className={`segmented-btn ${
-                              del.attendance === 'absent' ? 'is-absent' : ''
-                            }`}
-                            onClick={() => onSetAttendance(del.id, 'absent')}
-                          >
-                            Absent
-                          </button>
-                        </div>
-                      </td>
+                    return (
+                      <tr
+                        key={del.id}
+                        className={`${isAbsent ? 'is-absent' : ''} ${
+                          isGuidedTarget ? 'is-active-guided' : ''
+                        }`}
+                      >
+                        <td>
+                          <div className="flex-row" style={{ gap: '0.45rem' }}>
+                            <span style={{ fontWeight: 600 }}>{del.name}</span>
+                            {state.enableP5Veto && (
+                              <button
+                                type="button"
+                                onClick={() => onToggleP5(del.id)}
+                                className={`tag ${del.isP5 ? 'tag--gsl' : 'tag--neutral'}`}
+                                style={{ border: 'none', cursor: 'pointer' }}
+                                title="Toggle P5 Veto power"
+                              >
+                                {del.isP5 ? 'P5' : '+P5'}
+                              </button>
+                            )}
+                          </div>
+                        </td>
 
-                      <td>
-                        {isAbsent ? (
-                          <span className="text-muted" style={{ fontSize: '0.78rem' }}>
-                            Absent — ineligible to vote
-                          </span>
-                        ) : (
-                          <div className="vote-pill-row">
+                        <td>
+                          <div
+                            className="segmented-group"
+                            role="group"
+                            aria-label={`Attendance for ${del.name}`}
+                          >
                             <button
                               type="button"
-                              className={`vote-chip ${del.vote === 'for' ? 'is-for' : ''}`}
-                              onClick={() =>
-                                onSetVote(del.id, del.vote === 'for' ? null : 'for')
-                              }
-                            >
-                              For
-                            </button>
-                            <button
-                              type="button"
-                              className={`vote-chip ${
-                                del.vote === 'for_with_rights' ? 'is-for' : ''
+                              className={`segmented-btn ${
+                                del.attendance === 'present' ? 'is-present' : ''
                               }`}
-                              onClick={() =>
-                                onSetVote(
-                                  del.id,
-                                  del.vote === 'for_with_rights' ? null : 'for_with_rights'
-                                )
-                              }
+                              onClick={() => onSetAttendance(del.id, 'present')}
                             >
-                              For w/ R
+                              Present
                             </button>
                             <button
                               type="button"
-                              className={`vote-chip ${del.vote === 'against' ? 'is-against' : ''}`}
-                              onClick={() =>
-                                onSetVote(del.id, del.vote === 'against' ? null : 'against')
-                              }
-                            >
-                              Ag
-                            </button>
-                            <button
-                              type="button"
-                              className={`vote-chip ${
-                                del.vote === 'against_with_rights' ? 'is-against' : ''
+                              className={`segmented-btn ${
+                                del.attendance === 'present_and_voting' ? 'is-pv' : ''
                               }`}
-                              onClick={() =>
-                                onSetVote(
-                                  del.id,
-                                  del.vote === 'against_with_rights'
-                                    ? null
-                                    : 'against_with_rights'
-                                )
-                              }
+                              onClick={() => onSetAttendance(del.id, 'present_and_voting')}
                             >
-                              Ag w/ R
+                              P &amp; V
                             </button>
                             <button
                               type="button"
-                              disabled={abstainDisabled}
-                              title={
-                                abstainDisabled && isPV
-                                  ? 'Present & Voting delegations cannot abstain'
-                                  : 'Abstain'
-                              }
-                              className={`vote-chip ${del.vote === 'abstain' ? 'is-abstain' : ''}`}
-                              onClick={() =>
-                                onSetVote(del.id, del.vote === 'abstain' ? null : 'abstain')
-                              }
-                            >
-                              Ab
-                            </button>
-                            <button
-                              type="button"
-                              disabled={abstainDisabled}
-                              className={`vote-chip ${
-                                del.vote === 'abstain_with_rights' ? 'is-abstain' : ''
+                              className={`segmented-btn ${
+                                del.attendance === 'absent' ? 'is-absent' : ''
                               }`}
-                              onClick={() =>
-                                onSetVote(
-                                  del.id,
-                                  del.vote === 'abstain_with_rights'
-                                    ? null
-                                    : 'abstain_with_rights'
-                                )
-                              }
+                              onClick={() => onSetAttendance(del.id, 'absent')}
                             >
-                              Ab w/ R
-                            </button>
-                            <button
-                              type="button"
-                              className={`vote-chip ${del.vote === 'pass' ? 'is-pass' : ''}`}
-                              onClick={() =>
-                                onSetVote(del.id, del.vote === 'pass' ? null : 'pass')
-                              }
-                            >
-                              Pass
+                              Absent
                             </button>
                           </div>
-                        )}
-                      </td>
+                        </td>
 
-                      <td>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          onClick={() => onRemoveDelegation(del.id)}
-                          title={`Remove ${del.name}`}
-                          aria-label={`Remove ${del.name}`}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                        <td>
+                          {isAbsent ? (
+                            <span className="text-muted" style={{ fontSize: '0.78rem' }}>
+                              Absent — ineligible to vote
+                            </span>
+                          ) : (
+                            <div className="vote-row">
+                              <button
+                                type="button"
+                                className={`vote-chip ${del.vote === 'for' ? 'is-for' : ''}`}
+                                onClick={() =>
+                                  onSetVote(del.id, del.vote === 'for' ? null : 'for')
+                                }
+                              >
+                                For
+                              </button>
+                              <button
+                                type="button"
+                                className={`vote-chip ${
+                                  del.vote === 'for_with_rights' ? 'is-for' : ''
+                                }`}
+                                onClick={() =>
+                                  onSetVote(
+                                    del.id,
+                                    del.vote === 'for_with_rights' ? null : 'for_with_rights'
+                                  )
+                                }
+                              >
+                                For w/ R
+                              </button>
+                              <button
+                                type="button"
+                                className={`vote-chip ${del.vote === 'against' ? 'is-against' : ''}`}
+                                onClick={() =>
+                                  onSetVote(del.id, del.vote === 'against' ? null : 'against')
+                                }
+                              >
+                                Ag
+                              </button>
+                              <button
+                                type="button"
+                                className={`vote-chip ${
+                                  del.vote === 'against_with_rights' ? 'is-against' : ''
+                                }`}
+                                onClick={() =>
+                                  onSetVote(
+                                    del.id,
+                                    del.vote === 'against_with_rights'
+                                      ? null
+                                      : 'against_with_rights'
+                                  )
+                                }
+                              >
+                                Ag w/ R
+                              </button>
+                              <button
+                                type="button"
+                                disabled={abstainDisabled}
+                                title={
+                                  abstainDisabled && isPV
+                                    ? 'Present & Voting delegations cannot abstain'
+                                    : 'Abstain'
+                                }
+                                className={`vote-chip ${del.vote === 'abstain' ? 'is-abstain' : ''}`}
+                                onClick={() =>
+                                  onSetVote(del.id, del.vote === 'abstain' ? null : 'abstain')
+                                }
+                              >
+                                Ab
+                              </button>
+                              <button
+                                type="button"
+                                disabled={abstainDisabled}
+                                className={`vote-chip ${
+                                  del.vote === 'abstain_with_rights' ? 'is-abstain' : ''
+                                }`}
+                                onClick={() =>
+                                  onSetVote(
+                                    del.id,
+                                    del.vote === 'abstain_with_rights'
+                                      ? null
+                                      : 'abstain_with_rights'
+                                  )
+                                }
+                              >
+                                Ab w/ R
+                              </button>
+                              <button
+                                type="button"
+                                className={`vote-chip ${del.vote === 'pass' ? 'is-pass' : ''}`}
+                                onClick={() =>
+                                  onSetVote(del.id, del.vote === 'pass' ? null : 'pass')
+                                }
+                              >
+                                Pass
+                              </button>
+                            </div>
+                          )}
+                        </td>
+
+                        <td>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => onRemoveDelegation(del.id)}
+                            title={`Remove ${del.name}`}
+                            aria-label={`Remove ${del.name}`}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Right Sidebar */}
-      <aside className="roll-call-sidebar">
-        {/* Voting Results Card */}
-        <div className="cosmos-card">
-          <div className="cosmos-card__header">
-            <h3 className="cosmos-card__title">Voting Results</h3>
+      <aside className="workspace-sidebar">
+        <div className="panel">
+          <div className="panel__header">
+            <h3 className="panel__title">Voting Results</h3>
             <button
               type="button"
-              className="slds-pill-btn slds-pill-btn--xs"
+              className="btn btn--xs"
               onClick={onResetVotes}
               disabled={tally.totalCast === 0 && tally.totalPass === 0}
             >
@@ -534,12 +582,11 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
               <span>Reset Votes</span>
             </button>
           </div>
-          <div className="cosmos-card__body">
-            {/* Outcome Banner */}
+          <div className="panel__body">
             <div style={{ marginBottom: '0.85rem' }}>
               {tally.outcome === 'vetoed' && (
                 <div
-                  className="slds-badge slds-badge--error"
+                  className="tag tag--against"
                   style={{ width: '100%', justifyContent: 'center', padding: '0.45rem' }}
                 >
                   <ShieldAlert size={14} />
@@ -548,7 +595,7 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
               )}
               {tally.outcome === 'passed' && (
                 <div
-                  className="slds-badge slds-badge--success"
+                  className="tag tag--for"
                   style={{ width: '100%', justifyContent: 'center', padding: '0.45rem' }}
                 >
                   <CheckCircle2 size={14} />
@@ -557,7 +604,7 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
               )}
               {tally.outcome === 'failed' && (
                 <div
-                  className="slds-badge slds-badge--error"
+                  className="tag tag--against"
                   style={{ width: '100%', justifyContent: 'center', padding: '0.45rem' }}
                 >
                   FAILED ({tally.totalFor} / {tally.requiredToPass} Req.)
@@ -565,7 +612,7 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
               )}
               {tally.outcome === 'in_progress' && (
                 <div
-                  className="slds-badge slds-badge--info"
+                  className="tag tag--gsl"
                   style={{ width: '100%', justifyContent: 'center', padding: '0.45rem' }}
                 >
                   VOTING IN PROGRESS ({tally.remainingToVote + tally.totalPass} Left)
@@ -573,24 +620,24 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
               )}
               {tally.outcome === 'pending' && (
                 <div
-                  className="slds-badge slds-badge--neutral"
+                  className="tag tag--neutral"
                   style={{ width: '100%', justifyContent: 'center', padding: '0.45rem' }}
                 >
                   AWAITING VOTES ({tally.requiredToPass} Req. to Pass)
                 </div>
               )}
 
-              <div className="timer-progress-track" style={{ marginTop: '0.55rem' }}>
+              <div className="progress-track" style={{ marginTop: '0.55rem' }}>
                 <div
-                  className="timer-progress-fill"
+                  className="progress-fill"
                   style={{
                     width: `${progressPct}%`,
                     backgroundColor:
                       tally.outcome === 'vetoed' || tally.outcome === 'failed'
-                        ? 'var(--slds-g-color-error-1)'
+                        ? 'var(--tone-against)'
                         : tally.totalFor >= tally.requiredToPass && tally.requiredToPass > 0
-                          ? 'var(--slds-g-color-success-1)'
-                          : 'var(--slds-g-color-accent-1)',
+                          ? 'var(--tone-for)'
+                          : 'var(--accent-primary)',
                   }}
                 />
               </div>
@@ -598,19 +645,19 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
 
             <div className="stat-row">
               <span>Total For</span>
-              <strong className="tabular-nums" style={{ color: 'var(--slds-g-color-success-1)' }}>
+              <strong className="tabular-nums" style={{ color: 'var(--tone-for)' }}>
                 {tally.totalFor}
               </strong>
             </div>
             <div className="stat-row">
               <span>Total Against</span>
-              <strong className="tabular-nums" style={{ color: 'var(--slds-g-color-error-1)' }}>
+              <strong className="tabular-nums" style={{ color: 'var(--tone-against)' }}>
                 {tally.totalAgainst}
               </strong>
             </div>
             <div className="stat-row">
               <span>Abstain</span>
-              <strong className="tabular-nums" style={{ color: 'var(--slds-g-color-warning-1)' }}>
+              <strong className="tabular-nums" style={{ color: 'var(--tone-to)' }}>
                 {tally.totalAbstain}
               </strong>
             </div>
@@ -623,7 +670,6 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
               <strong className="tabular-nums">{tally.requiredToPass}</strong>
             </div>
 
-            {/* Record Vote Form */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -634,7 +680,7 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
             >
               <input
                 type="text"
-                className="slds-input"
+                className="field-input"
                 style={{ flex: 1 }}
                 placeholder="Motion / Resolution title..."
                 value={voteTitle}
@@ -642,7 +688,7 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
               />
               <button
                 type="submit"
-                className="slds-pill-btn slds-pill-btn--brand slds-pill-btn--sm"
+                className="btn btn--primary btn--sm"
                 disabled={tally.totalCast === 0}
               >
                 Log Vote
@@ -651,26 +697,28 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
           </div>
         </div>
 
-        {/* Rights of Explanation Queue */}
         {tally.rightsQueue.length > 0 && (
-          <div className="cosmos-card">
-            <div className="cosmos-card__header">
-              <h3 className="cosmos-card__title">
+          <div className="panel">
+            <div className="panel__header">
+              <h3 className="panel__title">
                 Rights of Explanation
-                <span className="slds-badge slds-badge--info">{tally.rightsQueue.length}</span>
+                <span className="tag tag--gsl">{tally.rightsQueue.length}</span>
               </h3>
             </div>
-            <div className="cosmos-card__body" style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+            <div
+              className="panel__body"
+              style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}
+            >
               {tally.rightsQueue.map((item) => (
-                <div key={item.id} className="speaker-item">
+                <div key={item.id} className="queue-row">
                   <span style={{ fontWeight: 600 }}>{item.name}</span>
                   <span
-                    className={`slds-badge ${
+                    className={`tag ${
                       item.vote.startsWith('for')
-                        ? 'slds-badge--success'
+                        ? 'tag--for'
                         : item.vote.startsWith('against')
-                          ? 'slds-badge--error'
-                          : 'slds-badge--warning'
+                          ? 'tag--against'
+                          : 'tag--to'
                     }`}
                   >
                     {VOTE_LABELS[item.vote]}
@@ -681,12 +729,11 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
           </div>
         )}
 
-        {/* WUMUN Legend Card */}
-        <div className="cosmos-card">
-          <div className="cosmos-card__header">
-            <h3 className="cosmos-card__title">WUMUN Voting Key &amp; Notes</h3>
+        <div className="panel">
+          <div className="panel__header">
+            <h3 className="panel__title">Voting Key &amp; Rules</h3>
           </div>
-          <div className="cosmos-card__body" style={{ fontSize: '0.82rem', display: 'grid', gap: '0.35rem' }}>
+          <div className="panel__body" style={{ fontSize: '0.82rem', display: 'grid', gap: '0.35rem' }}>
             <div>
               <strong>for</strong> = For · <strong>f with r</strong> = For With Rights
             </div>
@@ -704,40 +751,34 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
           </div>
         </div>
 
-        {/* Vote History */}
         {state.voteHistory.length > 0 && (
-          <div className="cosmos-card">
-            <div className="cosmos-card__header">
-              <h3 className="cosmos-card__title">
+          <div className="panel">
+            <div className="panel__header">
+              <h3 className="panel__title">
                 <History size={15} />
                 <span>Vote History</span>
               </h3>
-              <button
-                type="button"
-                className="slds-pill-btn slds-pill-btn--xs"
-                onClick={onClearHistory}
-              >
+              <button type="button" className="btn btn--xs" onClick={onClearHistory}>
                 Clear
               </button>
             </div>
-            <div className="cosmos-card__body" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <div
+              className="panel__body"
+              style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+            >
               {state.voteHistory.map((rec) => (
                 <div
                   key={rec.id}
                   style={{
                     padding: '0.55rem 0.7rem',
-                    borderRadius: 'var(--slds-g-radius-border-2)',
-                    backgroundColor: 'var(--slds-g-color-surface-container-2)',
-                    border: '1px solid var(--slds-g-color-border-1)',
+                    borderRadius: 'var(--radius-sm)',
+                    backgroundColor: 'var(--surface-subtle)',
+                    border: '1px solid var(--border-subtle)',
                   }}
                 >
                   <div className="flex-row justify-between">
                     <strong style={{ fontSize: '0.85rem' }}>{rec.title}</strong>
-                    <span
-                      className={`slds-badge ${
-                        rec.vetoed || !rec.passed ? 'slds-badge--error' : 'slds-badge--success'
-                      }`}
-                    >
+                    <span className={`tag ${rec.vetoed || !rec.passed ? 'tag--against' : 'tag--for'}`}>
                       {rec.vetoed ? 'Vetoed' : rec.passed ? 'Passed' : 'Failed'}
                     </span>
                   </div>

@@ -49,23 +49,23 @@ export interface StanceSpeakersListState {
   activeSpeaker: StanceActiveSpeaker | null;
 }
 
-export interface SecurityCouncilActiveSpeaker {
+export interface GeneralSpeakersActiveSpeaker {
   delegationName: string;
   poisUsed: number;
 }
 
-export interface SecurityCouncilSpokenEntry {
+export interface GeneralSpeakersSpokenEntry {
   delegationName: string;
   timestamp: number;
 }
 
-export interface SecurityCouncilListState {
+export interface GeneralSpeakersListState {
   title: string;
   poi: number;
   speakerTimeSeconds: number;
   queue: SpeakerEntry[];
-  spokenHistory: SecurityCouncilSpokenEntry[];
-  activeSpeaker: SecurityCouncilActiveSpeaker | null;
+  spokenHistory: GeneralSpeakersSpokenEntry[];
+  activeSpeaker: GeneralSpeakersActiveSpeaker | null;
 }
 
 export type MotionType =
@@ -106,8 +106,79 @@ export type ActiveTab =
   | 'roll-call'
   | 'resolution-speakers'
   | 'amendment-speakers'
-  | 'security-council'
+  | 'general-speakers'
   | 'motions';
+
+export type PresetId =
+  | 'blank'
+  | 'general-assembly'
+  | 'social-humanitarian'
+  | 'legal-committee'
+  | 'security-council';
+
+export type ProjectorScene =
+  | 'follow'
+  | 'roll-call'
+  | 'voting-tally'
+  | 'resolution-speakers'
+  | 'amendment-speakers'
+  | 'general-speakers'
+  | 'motions-caucus'
+  | 'announcement';
+
+export type ProjectorFontScale = 'compact' | 'standard' | 'large' | 'auditorium';
+
+export interface ProjectorConfig {
+  scene: ProjectorScene;
+  frozen: boolean;
+  blackout: boolean;
+  fontScale: ProjectorFontScale;
+  showHeader: boolean;
+  showQuorumStrip: boolean;
+  showPoiAndTimeInStrip: boolean;
+  showActiveSpeaker: boolean;
+  showTimer: boolean;
+  showPoiPips: boolean;
+  showSpeakerQueues: boolean;
+  showVoteTotals: boolean;
+  showIndividualVotes: boolean;
+  showRightsQueue: boolean;
+  showAnnouncementBanner: boolean;
+  bannerText: string;
+  holdScreenTitle: string;
+  holdScreenSubtitle: string;
+}
+
+export interface LiveSpeakerTimerState {
+  tab: 'resolution-speakers' | 'amendment-speakers' | 'general-speakers';
+  speakerName: string | null;
+  remainingSeconds: number;
+  durationSeconds: number;
+  running: boolean;
+}
+
+export interface LiveCaucusTimerState {
+  topic: string;
+  type: 'moderated_caucus' | 'unmoderated_caucus';
+  proposer: string;
+  caucusRemaining: number;
+  caucusRunning: boolean;
+  speakerRemaining: number;
+  speakerRunning: boolean;
+}
+
+export interface LiveTimerSnapshot {
+  speakerTimer: LiveSpeakerTimerState | null;
+  caucusTimer: LiveCaucusTimerState | null;
+}
+
+export interface ProjectorPayload {
+  type: 'RAPPORTEUR_PROJECTOR_SYNC';
+  state: CommitteeState;
+  activeTab: ActiveTab;
+  liveTimers: LiveTimerSnapshot;
+  sentAt: number;
+}
 
 export interface CommitteeState {
   committeeName: string;
@@ -120,9 +191,10 @@ export interface CommitteeState {
   delegations: Delegation[];
   resolutionList: StanceSpeakersListState;
   amendmentList: StanceSpeakersListState;
-  securityCouncilList: SecurityCouncilListState;
+  generalSpeakersList: GeneralSpeakersListState;
   motions: MotionItem[];
   voteHistory: VoteRecord[];
+  projectorConfig: ProjectorConfig;
   theme: 'light' | 'dark';
   soundEnabled: boolean;
 }

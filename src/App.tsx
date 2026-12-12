@@ -1,43 +1,251 @@
-import React, { useEffect, useState } from 'react';
-import { ActiveTab } from './types/mun';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Maximize2, X } from 'lucide-react';
+import {
+  ActiveTab,
+  LiveCaucusTimerState,
+  LiveSpeakerTimerState,
+  LiveTimerSnapshot,
+  ProjectorPayload,
+} from './types/mun';
 import { useCommitteeStore } from './store/useCommitteeStore';
 import { exportCommitteeToExcel } from './utils/excel';
+import { openProjectorOnSecondScreen } from './utils/secondScreen';
+import {
+  broadcastProjectorPayload,
+  loadCachedProjectorPayload,
+  PROJECTOR_CHANNEL_NAME,
+  subscribeProjectorPayload,
+} from './utils/projectorSync';
 import { AppHeader } from './components/AppHeader';
 import { HighlightsPanel } from './components/HighlightsPanel';
 import { RollCallView } from './components/RollCallView';
 import { StanceSpeakersView } from './components/StanceSpeakersView';
-import { SecurityCouncilView } from './components/SecurityCouncilView';
+import { GeneralSpeakersView } from './components/GeneralSpeakersView';
 import { MotionsCaucusView } from './components/MotionsCaucusView';
 import { ProjectorModal } from './components/ProjectorModal';
+import { ProjectorDisplay } from './components/ProjectorDisplay';
+import { ProjectorControlDrawer } from './components/ProjectorControlDrawer';
 import { CommitteeSettingsModal } from './components/CommitteeSettingsModal';
 
-export const App: React.FC = () => {
+const ProjectorWindowApp: React.FC = () => {
+  const [payload, setPayload] = useState<ProjectorPayload | null>(() =>
+    loadCachedProjectorPayload()
+  );
+
+  useEffect(() => {
+    const unsubscribe = subscribeProjectorPayload((next) => {
+      setPayload(next);
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    if (payload?.state.theme) {
+      document.documentElement.setAttribute('data-theme', payload.state.theme);
+    }
+  }, [payload?.state.theme]);
+
+  const handleToggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Browser may block fullscreen without direct gesture
+    }
+  };
+
+  return (
+    <div className="projector-stage">
+      <div className="projector-chrome">
+        <button type="button" className="btn btn--sm" onClick={handleToggleFullscreen}>
+          <Maximize2 size={14} />
+          <span>Fullscreen</span>
+        </button>
+        <button type="button" className="btn btn--sm" onClick={() => window.close()}>
+          <X size={14} />
+          <span>Close</span>
+        </button>
+      </div>
+
+      {payload ? (
+        <ProjectorDisplay
+          state={payload.state}
+          activeTab={payload.activeTab}
+          liveTimers={payload.liveTimers}
+        />
+      ) : (
+        <div className="projector-hold-box">
+          <div
+            style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: '2.4rem',
+              fontWeight: 700,
+              marginBottom: '0.5rem',
+            }}
+          >
+            Rapporteur Second Screen Ready
+          </div>
+          <div className="text-muted" style={{ fontSize: '1.15rem' }}>
+            Waiting for live committee data from the Rapporteur console...
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const MainConsoleApp: React.FC = () => {
   const store = useCommitteeStore();
   const { state } = store;
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('roll-call');
-  const [projectorOpen, setProjectorOpen] = useState(false);
+  const [inTabPreviewOpen, setInTabPreviewOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  // Alt+P toggles Projector Mode
+  const projectorWindowRef = useRef<Window | null>(null);
+  const [projectorConnected, setProjectorConnected] = useState(false);
+  const [screenStatusLabel, setScreenStatusLabel] = useState('Not launched');
+
+  const [speakerTimer, setSpeakerTimer] = useState<LiveSpeakerTimerState | null>(null);
+  const [caucusTimer, setCaucusTimer] = useState<LiveCaucusTimerState | null>(null);
+
+  const liveTimers: LiveTimerSnapshot = {
+    speakerTimer,
+    caucusTimer,
+  };
+
+  // Track whether the second screen window is still open
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      const win = projectorWindowRef.current;
+      if (win && win.closed) {
+        projectorWindowRef.current = null;
+        setProjectorConnected(false);
+        setScreenStatusLabel('Second screen closed');
+      }
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const pushSyncNow = useCallback(
+    (force = false) => {
+      if (state.projectorConfig.frozen && !force) {
+        return;
+      }
+      broadcastProjectorPayload(
+        {
+          type: 'RAPPORTEUR_PROJECTOR_SYNC',
+          state,
+          activeTab,
+          liveTimers: { speakerTimer, caucusTimer },
+          sentAt: Date.now(),
+        },
+        projectorWindowRef.current
+      );
+    },
+    [state, activeTab, speakerTimer, caucusTimer]
+  );
+
+  // Sync automatically whenever state/tab/timers change (unless frozen)
+  useEffect(() => {
+    pushSyncNow(false);
+  }, [pushSyncNow]);
+
+  // Force push immediately when frozen/blackout/config itself changes so the hold/freeze state takes effect
+  useEffect(() => {
+    broadcastProjectorPayload(
+      {
+        type: 'RAPPORTEUR_PROJECTOR_SYNC',
+        state,
+        activeTab,
+        liveTimers: { speakerTimer, caucusTimer },
+        sentAt: Date.now(),
+      },
+      projectorWindowRef.current
+    );
+  }, [state.projectorConfig]);
+
+  // Respond immediately when a newly opened #projector window announces readiness
+  useEffect(() => {
+    const handleReadyMessage = (event: MessageEvent) => {
+      if (event.data && event.data.type === 'RAPPORTEUR_PROJECTOR_READY') {
+        setProjectorConnected(true);
+        pushSyncNow(true);
+      }
+    };
+    window.addEventListener('message', handleReadyMessage);
+
+    let ch: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      ch = new BroadcastChannel(PROJECTOR_CHANNEL_NAME);
+      ch.addEventListener('message', handleReadyMessage);
+    }
+
+    return () => {
+      window.removeEventListener('message', handleReadyMessage);
+      ch?.close();
+    };
+  }, [pushSyncNow]);
+
+  const handleLaunchSecondScreen = useCallback(async () => {
+    setDrawerOpen(true);
+    const result = await openProjectorOnSecondScreen(projectorWindowRef.current);
+    if (result.popupBlocked || !result.win) {
+      setProjectorConnected(false);
+      setScreenStatusLabel('Popup blocked — using In-Tab Preview');
+      setInTabPreviewOpen(true);
+      return;
+    }
+    projectorWindowRef.current = result.win;
+    setProjectorConnected(true);
+    setScreenStatusLabel(result.targetLabel);
+    pushSyncNow(true);
+  }, [pushSyncNow]);
+
+  // Alt+P launches/focuses the second screen & opens Display Controls
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey && e.key.toLowerCase() === 'p') {
         e.preventDefault();
-        setProjectorOpen((v) => !v);
+        void handleLaunchSecondScreen();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [handleLaunchSecondScreen]);
+
+  const handleResolutionTimerSync = useCallback(
+    (t: Omit<LiveSpeakerTimerState, 'tab'>) => {
+      setSpeakerTimer({ ...t, tab: 'resolution-speakers' });
+    },
+    []
+  );
+
+  const handleAmendmentTimerSync = useCallback(
+    (t: Omit<LiveSpeakerTimerState, 'tab'>) => {
+      setSpeakerTimer({ ...t, tab: 'amendment-speakers' });
+    },
+    []
+  );
+
+  const handleGslTimerSync = useCallback(
+    (t: Omit<LiveSpeakerTimerState, 'tab'>) => {
+      setSpeakerTimer({ ...t, tab: 'general-speakers' });
+    },
+    []
+  );
 
   const handleChangePoiForTab = (nextPoi: number) => {
     if (activeTab === 'resolution-speakers') {
       store.updateStanceListMeta('resolutionList', { poi: nextPoi });
     } else if (activeTab === 'amendment-speakers') {
       store.updateStanceListMeta('amendmentList', { poi: nextPoi });
-    } else if (activeTab === 'security-council') {
-      store.updateSecurityCouncilMeta({ poi: nextPoi });
+    } else if (activeTab === 'general-speakers') {
+      store.updateGeneralSpeakersMeta({ poi: nextPoi });
     } else {
       store.setRollCallPoi(nextPoi);
     }
@@ -48,8 +256,8 @@ export const App: React.FC = () => {
       store.updateStanceListMeta('resolutionList', { speakerTimeSeconds: nextSeconds });
     } else if (activeTab === 'amendment-speakers') {
       store.updateStanceListMeta('amendmentList', { speakerTimeSeconds: nextSeconds });
-    } else if (activeTab === 'security-council') {
-      store.updateSecurityCouncilMeta({ speakerTimeSeconds: nextSeconds });
+    } else if (activeTab === 'general-speakers') {
+      store.updateGeneralSpeakersMeta({ speakerTimeSeconds: nextSeconds });
     } else {
       store.setRollCallSpeakerTime(nextSeconds);
     }
@@ -60,10 +268,12 @@ export const App: React.FC = () => {
       <AppHeader
         state={state}
         activeTab={activeTab}
+        projectorConnected={projectorConnected}
         onSelectTab={setActiveTab}
         onToggleTheme={store.toggleTheme}
         onToggleSound={store.toggleSound}
-        onOpenProjector={() => setProjectorOpen(true)}
+        onLaunchSecondScreen={() => void handleLaunchSecondScreen()}
+        onOpenDisplayControls={() => setDrawerOpen((v) => !v)}
         onOpenSettings={() => setSettingsOpen(true)}
         onExportExcel={() => exportCommitteeToExcel(state)}
       />
@@ -89,6 +299,8 @@ export const App: React.FC = () => {
             onResetVotes={store.resetAllVotes}
             onRecordVote={store.recordCurrentVote}
             onClearHistory={store.clearVoteHistory}
+            onLoadPreset={store.loadPreset}
+            onOpenSettings={() => setSettingsOpen(true)}
           />
         )}
 
@@ -113,6 +325,7 @@ export const App: React.FC = () => {
             onFinishSpeaker={() => store.finishStanceSpeaker('resolutionList')}
             onChangePoisUsed={(pois) => store.setStancePoisUsed('resolutionList', pois)}
             onClearAll={() => store.clearStanceList('resolutionList')}
+            onTimerSync={handleResolutionTimerSync}
           />
         )}
 
@@ -137,25 +350,27 @@ export const App: React.FC = () => {
             onFinishSpeaker={() => store.finishStanceSpeaker('amendmentList')}
             onChangePoisUsed={(pois) => store.setStancePoisUsed('amendmentList', pois)}
             onClearAll={() => store.clearStanceList('amendmentList')}
+            onTimerSync={handleAmendmentTimerSync}
           />
         )}
 
-        {activeTab === 'security-council' && (
-          <SecurityCouncilView
-            list={state.securityCouncilList}
+        {activeTab === 'general-speakers' && (
+          <GeneralSpeakersView
+            list={state.generalSpeakersList}
             delegations={state.delegations}
             enableP5Veto={state.enableP5Veto}
             soundEnabled={state.soundEnabled}
-            onUpdateTitle={(title) => store.updateSecurityCouncilMeta({ title })}
-            onAddSpeaker={store.addSecurityCouncilSpeaker}
-            onRemoveSpeaker={store.removeSecurityCouncilSpeaker}
-            onMoveSpeaker={store.moveSecurityCouncilSpeaker}
-            onCallSpeaker={store.callSecurityCouncilSpeaker}
-            onFinishSpeaker={store.finishSecurityCouncilSpeaker}
-            onChangePoisUsed={store.setSecurityCouncilPoisUsed}
-            onClearAll={store.clearSecurityCouncilList}
+            onUpdateTitle={(title) => store.updateGeneralSpeakersMeta({ title })}
+            onAddSpeaker={store.addGeneralSpeakersEntry}
+            onRemoveSpeaker={store.removeGeneralSpeakersEntry}
+            onMoveSpeaker={store.moveGeneralSpeakersEntry}
+            onCallSpeaker={store.callGeneralSpeakersEntry}
+            onFinishSpeaker={store.finishGeneralSpeakersEntry}
+            onChangePoisUsed={store.setGeneralSpeakersPoisUsed}
+            onClearAll={store.clearGeneralSpeakersList}
             onToggleP5Veto={store.setEnableP5Veto}
-            onLoadSc15Preset={() => store.loadPreset('sc15')}
+            onLoadPreset={store.loadPreset}
+            onTimerSync={handleGslTimerSync}
           />
         )}
 
@@ -168,15 +383,29 @@ export const App: React.FC = () => {
             onSetMotionStatus={store.setMotionStatus}
             onRemoveMotion={store.removeMotion}
             onClearMotions={store.clearMotions}
+            onCaucusSync={setCaucusTimer}
           />
         )}
       </main>
 
+      <ProjectorControlDrawer
+        open={drawerOpen}
+        config={state.projectorConfig}
+        connected={projectorConnected}
+        screenStatusLabel={screenStatusLabel}
+        onClose={() => setDrawerOpen(false)}
+        onLaunchSecondScreen={() => void handleLaunchSecondScreen()}
+        onOpenInTabPreview={() => setInTabPreviewOpen(true)}
+        onUpdateConfig={store.updateProjectorConfig}
+        onResetConfig={store.resetProjectorConfig}
+      />
+
       <ProjectorModal
-        open={projectorOpen}
+        open={inTabPreviewOpen}
         state={state}
         activeTab={activeTab}
-        onClose={() => setProjectorOpen(false)}
+        liveTimers={liveTimers}
+        onClose={() => setInTabPreviewOpen(false)}
       />
 
       <CommitteeSettingsModal
@@ -192,6 +421,20 @@ export const App: React.FC = () => {
       />
     </div>
   );
+};
+
+export const App: React.FC = () => {
+  const [isProjectorRoute, setIsProjectorRoute] = useState(
+    () => typeof window !== 'undefined' && window.location.hash === '#projector'
+  );
+
+  useEffect(() => {
+    const onHash = () => setIsProjectorRoute(window.location.hash === '#projector');
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  return isProjectorRoute ? <ProjectorWindowApp /> : <MainConsoleApp />;
 };
 
 export default App;

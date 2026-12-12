@@ -1,0 +1,17 @@
+{
+  "name": "Rapporteur — MUN Committee Console",
+  "short_name": "Rapporteur",
+  "description": "Model United Nations chairing console with roll call, voting, speakers lists, caucuses, and second-screen projection.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f7f5f0",
+  "theme_color": "#009EDB",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

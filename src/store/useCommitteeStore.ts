@@ -3,41 +3,44 @@ import {
   AttendanceStatus,
   CommitteeState,
   MotionItem,
+  PresetId,
+  ProjectorConfig,
   SpeakerStance,
   VoteChoice,
   VoteRecord,
 } from '../types/mun';
 import {
-  createEmptyCommitteePreset,
-  createSecurityCouncil15Preset,
-  createWumun261Preset,
+  buildPresetState,
+  createBlankCommitteePreset,
+  DEFAULT_PROJECTOR_CONFIG,
 } from '../data/presets';
 import { calculateVoteTallies, createId } from '../utils/calculations';
 
-const STORAGE_KEY = 'rapporteur_wumun_state_v1';
+const STORAGE_KEY = 'rapporteur_wumun_state_v2';
 
 function loadInitialState(): CommitteeState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<CommitteeState>;
-      const base = createWumun261Preset();
+      const base = createBlankCommitteePreset();
       if (parsed && Array.isArray(parsed.delegations)) {
         return {
           ...base,
           ...parsed,
           resolutionList: { ...base.resolutionList, ...parsed.resolutionList },
           amendmentList: { ...base.amendmentList, ...parsed.amendmentList },
-          securityCouncilList: { ...base.securityCouncilList, ...parsed.securityCouncilList },
+          generalSpeakersList: { ...base.generalSpeakersList, ...parsed.generalSpeakersList },
+          projectorConfig: { ...DEFAULT_PROJECTOR_CONFIG, ...parsed.projectorConfig },
           motions: Array.isArray(parsed.motions) ? parsed.motions : [],
           voteHistory: Array.isArray(parsed.voteHistory) ? parsed.voteHistory : [],
         };
       }
     }
   } catch {
-    // Ignore storage errors and fall back to default preset
+    // Ignore storage errors and fall back to blank committee
   }
-  return createWumun261Preset();
+  return createBlankCommitteePreset();
 }
 
 export function useCommitteeStore() {
@@ -429,53 +432,54 @@ export function useCommitteeStore() {
     }));
   }, []);
 
-  // Security Council Speakers List
-  const updateSecurityCouncilMeta = useCallback(
+  // General Speaker's List
+  const updateGeneralSpeakersMeta = useCallback(
     (updates: Partial<{ title: string; poi: number; speakerTimeSeconds: number }>) => {
       setState((prev) => ({
         ...prev,
-        securityCouncilList: {
-          ...prev.securityCouncilList,
+        generalSpeakersList: {
+          ...prev.generalSpeakersList,
           ...updates,
-          poi: updates.poi !== undefined ? Math.max(0, updates.poi) : prev.securityCouncilList.poi,
+          poi:
+            updates.poi !== undefined ? Math.max(0, updates.poi) : prev.generalSpeakersList.poi,
           speakerTimeSeconds:
             updates.speakerTimeSeconds !== undefined
               ? Math.max(5, updates.speakerTimeSeconds)
-              : prev.securityCouncilList.speakerTimeSeconds,
+              : prev.generalSpeakersList.speakerTimeSeconds,
         },
       }));
     },
     []
   );
 
-  const addSecurityCouncilSpeaker = useCallback((delegationName: string) => {
+  const addGeneralSpeakersEntry = useCallback((delegationName: string) => {
     const trimmed = delegationName.trim();
     if (!trimmed) return;
     setState((prev) => ({
       ...prev,
-      securityCouncilList: {
-        ...prev.securityCouncilList,
+      generalSpeakersList: {
+        ...prev.generalSpeakersList,
         queue: [
-          ...prev.securityCouncilList.queue,
-          { id: createId('scsp'), delegationName: trimmed, addedAt: Date.now() },
+          ...prev.generalSpeakersList.queue,
+          { id: createId('gsl'), delegationName: trimmed, addedAt: Date.now() },
         ],
       },
     }));
   }, []);
 
-  const removeSecurityCouncilSpeaker = useCallback((id: string) => {
+  const removeGeneralSpeakersEntry = useCallback((id: string) => {
     setState((prev) => ({
       ...prev,
-      securityCouncilList: {
-        ...prev.securityCouncilList,
-        queue: prev.securityCouncilList.queue.filter((s) => s.id !== id),
+      generalSpeakersList: {
+        ...prev.generalSpeakersList,
+        queue: prev.generalSpeakersList.queue.filter((s) => s.id !== id),
       },
     }));
   }, []);
 
-  const moveSecurityCouncilSpeaker = useCallback((id: string, direction: -1 | 1) => {
+  const moveGeneralSpeakersEntry = useCallback((id: string, direction: -1 | 1) => {
     setState((prev) => {
-      const arr = [...prev.securityCouncilList.queue];
+      const arr = [...prev.generalSpeakersList.queue];
       const idx = arr.findIndex((s) => s.id === id);
       if (idx < 0) return prev;
       const target = idx + direction;
@@ -483,29 +487,29 @@ export function useCommitteeStore() {
       [arr[idx], arr[target]] = [arr[target], arr[idx]];
       return {
         ...prev,
-        securityCouncilList: { ...prev.securityCouncilList, queue: arr },
+        generalSpeakersList: { ...prev.generalSpeakersList, queue: arr },
       };
     });
   }, []);
 
-  const callSecurityCouncilSpeaker = useCallback((id?: string) => {
+  const callGeneralSpeakersEntry = useCallback((id?: string) => {
     setState((prev) => {
-      const sc = prev.securityCouncilList;
-      if (sc.queue.length === 0) return prev;
-      const idx = id ? sc.queue.findIndex((s) => s.id === id) : 0;
+      const gsl = prev.generalSpeakersList;
+      if (gsl.queue.length === 0) return prev;
+      const idx = id ? gsl.queue.findIndex((s) => s.id === id) : 0;
       if (idx < 0) return prev;
-      const picked = sc.queue[idx];
-      const remaining = sc.queue.filter((_, i) => i !== idx);
-      const nextHistory = sc.activeSpeaker
+      const picked = gsl.queue[idx];
+      const remaining = gsl.queue.filter((_, i) => i !== idx);
+      const nextHistory = gsl.activeSpeaker
         ? [
-            { delegationName: sc.activeSpeaker.delegationName, timestamp: Date.now() },
-            ...sc.spokenHistory,
+            { delegationName: gsl.activeSpeaker.delegationName, timestamp: Date.now() },
+            ...gsl.spokenHistory,
           ].slice(0, 30)
-        : sc.spokenHistory;
+        : gsl.spokenHistory;
       return {
         ...prev,
-        securityCouncilList: {
-          ...sc,
+        generalSpeakersList: {
+          ...gsl,
           queue: remaining,
           spokenHistory: nextHistory,
           activeSpeaker: { delegationName: picked.delegationName, poisUsed: 0 },
@@ -514,33 +518,33 @@ export function useCommitteeStore() {
     });
   }, []);
 
-  const finishSecurityCouncilSpeaker = useCallback(() => {
+  const finishGeneralSpeakersEntry = useCallback(() => {
     setState((prev) => {
-      const sc = prev.securityCouncilList;
-      if (!sc.activeSpeaker) return prev;
+      const gsl = prev.generalSpeakersList;
+      if (!gsl.activeSpeaker) return prev;
       return {
         ...prev,
-        securityCouncilList: {
-          ...sc,
+        generalSpeakersList: {
+          ...gsl,
           activeSpeaker: null,
           spokenHistory: [
-            { delegationName: sc.activeSpeaker.delegationName, timestamp: Date.now() },
-            ...sc.spokenHistory,
+            { delegationName: gsl.activeSpeaker.delegationName, timestamp: Date.now() },
+            ...gsl.spokenHistory,
           ].slice(0, 30),
         },
       };
     });
   }, []);
 
-  const setSecurityCouncilPoisUsed = useCallback((poisUsed: number) => {
+  const setGeneralSpeakersPoisUsed = useCallback((poisUsed: number) => {
     setState((prev) => {
-      if (!prev.securityCouncilList.activeSpeaker) return prev;
+      if (!prev.generalSpeakersList.activeSpeaker) return prev;
       return {
         ...prev,
-        securityCouncilList: {
-          ...prev.securityCouncilList,
+        generalSpeakersList: {
+          ...prev.generalSpeakersList,
           activeSpeaker: {
-            ...prev.securityCouncilList.activeSpeaker,
+            ...prev.generalSpeakersList.activeSpeaker,
             poisUsed: Math.max(0, poisUsed),
           },
         },
@@ -548,11 +552,11 @@ export function useCommitteeStore() {
     });
   }, []);
 
-  const clearSecurityCouncilList = useCallback(() => {
+  const clearGeneralSpeakersList = useCallback(() => {
     setState((prev) => ({
       ...prev,
-      securityCouncilList: {
-        ...prev.securityCouncilList,
+      generalSpeakersList: {
+        ...prev.generalSpeakersList,
         queue: [],
         activeSpeaker: null,
       },
@@ -596,16 +600,31 @@ export function useCommitteeStore() {
     setState((prev) => ({ ...prev, motions: [] }));
   }, []);
 
+  // Projector Configuration
+  const updateProjectorConfig = useCallback((partial: Partial<ProjectorConfig>) => {
+    setState((prev) => ({
+      ...prev,
+      projectorConfig: { ...prev.projectorConfig, ...partial },
+    }));
+  }, []);
+
+  const resetProjectorConfig = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      projectorConfig: { ...DEFAULT_PROJECTOR_CONFIG },
+    }));
+  }, []);
+
   // Presets & Import
-  const loadPreset = useCallback((preset: 'wumun261' | 'sc15' | 'empty') => {
+  const loadPreset = useCallback((preset: PresetId) => {
     setState((prev) => {
-      const next =
-        preset === 'wumun261'
-          ? createWumun261Preset()
-          : preset === 'sc15'
-            ? createSecurityCouncil15Preset()
-            : createEmptyCommitteePreset();
-      return { ...next, theme: prev.theme, soundEnabled: prev.soundEnabled };
+      const next = buildPresetState(preset);
+      return {
+        ...next,
+        projectorConfig: prev.projectorConfig,
+        theme: prev.theme,
+        soundEnabled: prev.soundEnabled,
+      };
     });
   }, []);
 
@@ -641,18 +660,20 @@ export function useCommitteeStore() {
     finishStanceSpeaker,
     setStancePoisUsed,
     clearStanceList,
-    updateSecurityCouncilMeta,
-    addSecurityCouncilSpeaker,
-    removeSecurityCouncilSpeaker,
-    moveSecurityCouncilSpeaker,
-    callSecurityCouncilSpeaker,
-    finishSecurityCouncilSpeaker,
-    setSecurityCouncilPoisUsed,
-    clearSecurityCouncilList,
+    updateGeneralSpeakersMeta,
+    addGeneralSpeakersEntry,
+    removeGeneralSpeakersEntry,
+    moveGeneralSpeakersEntry,
+    callGeneralSpeakersEntry,
+    finishGeneralSpeakersEntry,
+    setGeneralSpeakersPoisUsed,
+    clearGeneralSpeakersList,
     addMotion,
     setMotionStatus,
     removeMotion,
     clearMotions,
+    updateProjectorConfig,
+    resetProjectorConfig,
     loadPreset,
     replaceState,
   };

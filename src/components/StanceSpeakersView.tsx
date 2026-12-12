@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import {
   Delegation,
+  LiveSpeakerTimerState,
   SpeakerEntry,
   SpeakerStance,
   StanceSpeakersListState,
@@ -28,6 +29,7 @@ interface StanceSpeakersViewProps {
   onFinishSpeaker: () => void;
   onChangePoisUsed: (poisUsed: number) => void;
   onClearAll: () => void;
+  onTimerSync?: (timer: Omit<LiveSpeakerTimerState, 'tab'>) => void;
 }
 
 export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
@@ -42,6 +44,7 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
   onFinishSpeaker,
   onChangePoisUsed,
   onClearAll,
+  onTimerSync,
 }) => {
   const [selectedName, setSelectedName] = useState('');
 
@@ -66,7 +69,6 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
     setSelectedName('');
   };
 
-  // Next overall speaker across FOR -> AGAINST -> TO
   const nextAutoStance: SpeakerStance | null =
     list.forList.length > 0
       ? 'for'
@@ -104,10 +106,9 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      {/* Top Toolbar Card */}
-      <div className="cosmos-card">
+      <div className="panel">
         <div
-          className="cosmos-card__body"
+          className="panel__body"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -119,8 +120,14 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
           <div className="flex-row flex-wrap" style={{ flex: '1 1 280px' }}>
             <input
               type="text"
-              className="slds-input"
-              style={{ fontWeight: 700, fontSize: '1rem', minWidth: '250px', flex: '1 1 240px' }}
+              className="field-input"
+              style={{
+                fontFamily: 'var(--font-display)',
+                fontWeight: 600,
+                fontSize: '1.1rem',
+                minWidth: '250px',
+                flex: '1 1 240px',
+              }}
               value={list.title}
               onChange={(e) => onUpdateTitle(e.target.value)}
               aria-label="Speakers List Title"
@@ -131,7 +138,7 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
             <input
               type="text"
               list="present-delegations-datalist"
-              className="slds-input"
+              className="field-input"
               style={{ width: '215px' }}
               placeholder="Select or type delegation..."
               value={selectedName}
@@ -151,7 +158,7 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
 
             <button
               type="button"
-              className="slds-pill-btn slds-pill-btn--success slds-pill-btn--sm"
+              className="btn btn--for btn--sm"
               disabled={!selectedName.trim()}
               onClick={() => handleQuickAdd('for')}
             >
@@ -160,7 +167,7 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
             </button>
             <button
               type="button"
-              className="slds-pill-btn slds-pill-btn--danger slds-pill-btn--sm"
+              className="btn btn--against btn--sm"
               disabled={!selectedName.trim()}
               onClick={() => handleQuickAdd('against')}
             >
@@ -169,7 +176,7 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
             </button>
             <button
               type="button"
-              className="slds-pill-btn slds-pill-btn--warning slds-pill-btn--sm"
+              className="btn btn--warning btn--sm"
               disabled={!selectedName.trim()}
               onClick={() => handleQuickAdd('to')}
             >
@@ -179,7 +186,7 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
 
             <button
               type="button"
-              className="slds-pill-btn slds-pill-btn--sm"
+              className="btn btn--sm"
               onClick={onClearAll}
               disabled={
                 list.forList.length === 0 &&
@@ -195,7 +202,6 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
         </div>
       </div>
 
-      {/* Active Speaker Timer */}
       <SpeakerTimerCard
         speakerName={list.activeSpeaker?.delegationName ?? null}
         stance={list.activeSpeaker?.stance ?? 'for'}
@@ -208,24 +214,22 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
         onCallNext={nextAutoStance ? () => onCallSpeaker(nextAutoStance) : undefined}
         hasNext={nextAutoStance !== null}
         emptyHint='Click "Call Next" on any FOR, AGAINST, or TO column to bring a speaker to the floor.'
+        onTimerSync={onTimerSync}
       />
 
-      {/* 3-Column FOR / AGAINST / TO Board */}
       <div className="stance-board">
         {columns.map((col) => (
           <div key={col.stance} className="stance-column">
             <div className={`stance-column__header ${col.headerClass}`}>
               <div className="flex-row">
-                <strong style={{ fontSize: '0.95rem', letterSpacing: '0.03em' }}>
+                <h2 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, letterSpacing: '0.04em' }}>
                   {col.label}
-                </strong>
-                <span className="slds-badge slds-badge--neutral tabular-nums">
-                  {col.items.length}
-                </span>
+                </h2>
+                <span className="tag tag--neutral tabular-nums">{col.items.length}</span>
               </div>
               <button
                 type="button"
-                className="slds-pill-btn slds-pill-btn--xs"
+                className="btn btn--xs"
                 disabled={col.items.length === 0}
                 onClick={() => onCallSpeaker(col.stance)}
               >
@@ -234,7 +238,7 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
               </button>
             </div>
 
-            <div className="speaker-queue-list">
+            <div className="queue-list">
               {col.items.length === 0 ? (
                 <div
                   className="text-muted"
@@ -244,11 +248,11 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
                 </div>
               ) : (
                 col.items.map((item, idx) => (
-                  <div key={item.id} className="speaker-item">
+                  <div key={item.id} className="queue-row">
                     <div className="flex-row" style={{ minWidth: 0 }}>
                       <span
                         className="text-muted tabular-nums"
-                        style={{ fontSize: '0.76rem', fontWeight: 700, minWidth: '1.2rem' }}
+                        style={{ fontSize: '0.76rem', fontWeight: 600, minWidth: '1.35rem' }}
                       >
                         {idx + 1}.
                       </span>
@@ -257,7 +261,7 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
                       </span>
                     </div>
 
-                    <div className="speaker-item-actions">
+                    <div className="queue-row__actions">
                       <button
                         type="button"
                         className="icon-btn"
@@ -305,10 +309,9 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
         ))}
       </div>
 
-      {/* Spoken History Strip */}
       {list.spokenHistory.length > 0 && (
-        <div className="cosmos-card">
-          <div className="cosmos-card__body flex-row flex-wrap">
+        <div className="panel">
+          <div className="panel__body flex-row flex-wrap">
             <span className="flex-row text-muted" style={{ fontSize: '0.8rem', fontWeight: 600 }}>
               <History size={14} />
               Recently Spoken:
@@ -316,12 +319,12 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
             {list.spokenHistory.slice(0, 12).map((entry, idx) => (
               <span
                 key={`${entry.delegationName}_${entry.timestamp}_${idx}`}
-                className={`slds-badge ${
+                className={`tag ${
                   entry.stance === 'for'
-                    ? 'slds-badge--success'
+                    ? 'tag--for'
                     : entry.stance === 'against'
-                      ? 'slds-badge--error'
-                      : 'slds-badge--warning'
+                      ? 'tag--against'
+                      : 'tag--to'
                 }`}
               >
                 {entry.delegationName} ({entry.stance.toUpperCase()})

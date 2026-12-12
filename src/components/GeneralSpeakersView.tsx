@@ -5,15 +5,20 @@ import {
   History,
   Mic,
   Plus,
-  Shield,
   SkipForward,
   Trash2,
 } from 'lucide-react';
-import { Delegation, SecurityCouncilListState } from '../types/mun';
+import { COMMITTEE_PRESETS } from '../data/presets';
+import {
+  Delegation,
+  GeneralSpeakersListState,
+  LiveSpeakerTimerState,
+  PresetId,
+} from '../types/mun';
 import { SpeakerTimerCard } from './SpeakerTimerCard';
 
-interface SecurityCouncilViewProps {
-  list: SecurityCouncilListState;
+interface GeneralSpeakersViewProps {
+  list: GeneralSpeakersListState;
   delegations: Delegation[];
   enableP5Veto: boolean;
   soundEnabled: boolean;
@@ -26,10 +31,11 @@ interface SecurityCouncilViewProps {
   onChangePoisUsed: (poisUsed: number) => void;
   onClearAll: () => void;
   onToggleP5Veto: (enabled: boolean) => void;
-  onLoadSc15Preset: () => void;
+  onLoadPreset: (preset: PresetId) => void;
+  onTimerSync?: (timer: Omit<LiveSpeakerTimerState, 'tab'>) => void;
 }
 
-export const SecurityCouncilView: React.FC<SecurityCouncilViewProps> = ({
+export const GeneralSpeakersView: React.FC<GeneralSpeakersViewProps> = ({
   list,
   delegations,
   enableP5Veto,
@@ -43,7 +49,8 @@ export const SecurityCouncilView: React.FC<SecurityCouncilViewProps> = ({
   onChangePoisUsed,
   onClearAll,
   onToggleP5Veto,
-  onLoadSc15Preset,
+  onLoadPreset,
+  onTimerSync,
 }) => {
   const [speakerName, setSpeakerName] = useState('');
 
@@ -56,10 +63,7 @@ export const SecurityCouncilView: React.FC<SecurityCouncilViewProps> = ({
     [delegations]
   );
 
-  const p5Delegations = useMemo(
-    () => delegations.filter((d) => d.isP5),
-    [delegations]
-  );
+  const p5Delegations = useMemo(() => delegations.filter((d) => d.isP5), [delegations]);
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,10 +74,9 @@ export const SecurityCouncilView: React.FC<SecurityCouncilViewProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      {/* Top Toolbar */}
-      <div className="cosmos-card">
+      <div className="panel">
         <div
-          className="cosmos-card__body"
+          className="panel__body"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -84,31 +87,37 @@ export const SecurityCouncilView: React.FC<SecurityCouncilViewProps> = ({
         >
           <input
             type="text"
-            className="slds-input"
-            style={{ fontWeight: 700, fontSize: '1rem', minWidth: '260px', flex: '1 1 260px' }}
+            className="field-input"
+            style={{
+              fontFamily: 'var(--font-display)',
+              fontWeight: 600,
+              fontSize: '1.1rem',
+              minWidth: '260px',
+              flex: '1 1 260px',
+            }}
             value={list.title}
             onChange={(e) => onUpdateTitle(e.target.value)}
-            aria-label="Security Council List Title"
+            aria-label="General Speaker's List Title"
           />
 
           <form onSubmit={handleAdd} className="flex-row flex-wrap">
             <input
               type="text"
-              list="sc-delegations-datalist"
-              className="slds-input"
+              list="gsl-delegations-datalist"
+              className="field-input"
               style={{ width: '220px' }}
               placeholder="Add speaker to GSL..."
               value={speakerName}
               onChange={(e) => setSpeakerName(e.target.value)}
             />
-            <datalist id="sc-delegations-datalist">
+            <datalist id="gsl-delegations-datalist">
               {suggestedNames.map((n) => (
                 <option key={n} value={n} />
               ))}
             </datalist>
             <button
               type="submit"
-              className="slds-pill-btn slds-pill-btn--brand slds-pill-btn--sm"
+              className="btn btn--primary btn--sm"
               disabled={!speakerName.trim()}
             >
               <Plus size={14} />
@@ -116,7 +125,7 @@ export const SecurityCouncilView: React.FC<SecurityCouncilViewProps> = ({
             </button>
             <button
               type="button"
-              className="slds-pill-btn slds-pill-btn--sm"
+              className="btn btn--sm"
               onClick={onClearAll}
               disabled={list.queue.length === 0 && !list.activeSpeaker}
             >
@@ -127,7 +136,6 @@ export const SecurityCouncilView: React.FC<SecurityCouncilViewProps> = ({
         </div>
       </div>
 
-      {/* Speaker Timer Card */}
       <SpeakerTimerCard
         speakerName={list.activeSpeaker?.delegationName ?? null}
         stance="gsl"
@@ -139,23 +147,23 @@ export const SecurityCouncilView: React.FC<SecurityCouncilViewProps> = ({
         onFinishSpeaker={onFinishSpeaker}
         onCallNext={() => onCallSpeaker()}
         hasNext={list.queue.length > 0}
-        emptyHint="Add Security Council delegations below and click Call Next to begin."
+        emptyHint='Add delegations below and click "Call Next" to open the General Speaker’s List.'
+        onTimerSync={onTimerSync}
       />
 
-      <div className="roll-call-grid">
-        {/* General Speakers List Queue */}
+      <div className="workspace-grid">
         <div className="stance-column">
-          <div className="stance-column__header stance-column__header--gold">
+          <div className="stance-column__header stance-column__header--gsl">
             <div className="flex-row">
-              <Shield size={16} />
-              <strong>General Speaker&apos;s List</strong>
-              <span className="slds-badge slds-badge--neutral tabular-nums">
-                {list.queue.length}
-              </span>
+              <Mic size={16} />
+              <h2 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 700 }}>
+                General Speaker&apos;s List
+              </h2>
+              <span className="tag tag--neutral tabular-nums">{list.queue.length}</span>
             </div>
             <button
               type="button"
-              className="slds-pill-btn slds-pill-btn--xs"
+              className="btn btn--xs"
               disabled={list.queue.length === 0}
               onClick={() => onCallSpeaker()}
             >
@@ -164,27 +172,27 @@ export const SecurityCouncilView: React.FC<SecurityCouncilViewProps> = ({
             </button>
           </div>
 
-          <div className="speaker-queue-list">
+          <div className="queue-list">
             {list.queue.length === 0 ? (
               <div
                 className="text-muted"
                 style={{ textAlign: 'center', padding: '2.5rem 1rem', fontSize: '0.85rem' }}
               >
-                The Security Council General Speaker&apos;s List is empty.
+                The General Speaker&apos;s List is empty.
               </div>
             ) : (
               list.queue.map((item, idx) => (
-                <div key={item.id} className="speaker-item">
+                <div key={item.id} className="queue-row">
                   <div className="flex-row">
                     <span
                       className="text-muted tabular-nums"
-                      style={{ fontSize: '0.78rem', fontWeight: 700, minWidth: '1.4rem' }}
+                      style={{ fontSize: '0.78rem', fontWeight: 600, minWidth: '1.4rem' }}
                     >
                       {idx + 1}.
                     </span>
                     <span style={{ fontWeight: 600 }}>{item.delegationName}</span>
                   </div>
-                  <div className="speaker-item-actions">
+                  <div className="queue-row__actions">
                     <button
                       type="button"
                       className="icon-btn"
@@ -226,13 +234,15 @@ export const SecurityCouncilView: React.FC<SecurityCouncilViewProps> = ({
           </div>
         </div>
 
-        {/* Security Council Rules & P5 Sidebar */}
-        <aside className="roll-call-sidebar">
-          <div className="cosmos-card">
-            <div className="cosmos-card__header">
-              <h3 className="cosmos-card__title">Security Council Controls</h3>
+        <aside className="workspace-sidebar">
+          <div className="panel">
+            <div className="panel__header">
+              <h3 className="panel__title">Procedural &amp; Presets</h3>
             </div>
-            <div className="cosmos-card__body" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            <div
+              className="panel__body"
+              style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
+            >
               <label className="flex-row justify-between" style={{ cursor: 'pointer' }}>
                 <span style={{ fontWeight: 600 }}>P5 Veto Tracking</span>
                 <input
@@ -242,15 +252,15 @@ export const SecurityCouncilView: React.FC<SecurityCouncilViewProps> = ({
                 />
               </label>
 
-              <div className="text-muted" style={{ fontSize: '0.82rem' }}>
-                When enabled, an Against vote from any delegation marked <strong>P5</strong>{' '}
-                automatically triggers a Veto in Roll Call &amp; Voting.
+              <div className="text-muted" style={{ fontSize: '0.8rem' }}>
+                When enabled, an Against vote from any delegation flagged <strong>P5</strong>{' '}
+                triggers a Veto in Roll Call &amp; Voting.
               </div>
 
               <div className="flex-row flex-wrap">
                 {p5Delegations.length > 0 ? (
                   p5Delegations.map((d) => (
-                    <span key={d.id} className="slds-badge slds-badge--gold">
+                    <span key={d.id} className="tag tag--gsl">
                       {d.name}
                     </span>
                   ))
@@ -261,27 +271,41 @@ export const SecurityCouncilView: React.FC<SecurityCouncilViewProps> = ({
                 )}
               </div>
 
-              <button
-                type="button"
-                className="slds-pill-btn slds-pill-btn--sm"
-                onClick={onLoadSc15Preset}
-              >
-                Load 15-Member UNSC Preset
-              </button>
+              <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '0.75rem' }}>
+                <div className="ledger-label" style={{ marginBottom: '0.45rem' }}>
+                  Switch Committee Preset
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  {COMMITTEE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className="btn btn--sm"
+                      style={{ justifyContent: 'space-between' }}
+                      onClick={() => onLoadPreset(preset.id)}
+                    >
+                      <span>{preset.label}</span>
+                      <span className="text-muted" style={{ fontSize: '0.72rem' }}>
+                        {preset.code}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
 
           {list.spokenHistory.length > 0 && (
-            <div className="cosmos-card">
-              <div className="cosmos-card__header">
-                <h3 className="cosmos-card__title">
+            <div className="panel">
+              <div className="panel__header">
+                <h3 className="panel__title">
                   <History size={15} />
                   <span>Spoken History</span>
                 </h3>
               </div>
-              <div className="cosmos-card__body flex-row flex-wrap">
+              <div className="panel__body flex-row flex-wrap">
                 {list.spokenHistory.slice(0, 12).map((h, i) => (
-                  <span key={`${h.delegationName}_${i}`} className="slds-badge slds-badge--gold">
+                  <span key={`${h.delegationName}_${i}`} className="tag tag--gsl">
                     {h.delegationName}
                   </span>
                 ))}

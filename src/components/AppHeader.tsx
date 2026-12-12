@@ -5,11 +5,12 @@ import {
   Globe2,
   ListChecks,
   MessageSquare,
+  Mic,
   Moon,
-  MonitorPlay,
   Settings,
-  Shield,
+  SlidersHorizontal,
   Sun,
+  Tv2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -19,10 +20,12 @@ import { countAttendance } from '../utils/calculations';
 interface AppHeaderProps {
   state: CommitteeState;
   activeTab: ActiveTab;
+  projectorConnected: boolean;
   onSelectTab: (tab: ActiveTab) => void;
   onToggleTheme: () => void;
   onToggleSound: () => void;
-  onOpenProjector: () => void;
+  onLaunchSecondScreen: () => void;
+  onOpenDisplayControls: () => void;
   onOpenSettings: () => void;
   onExportExcel: () => void;
 }
@@ -30,10 +33,12 @@ interface AppHeaderProps {
 export const AppHeader: React.FC<AppHeaderProps> = ({
   state,
   activeTab,
+  projectorConnected,
   onSelectTab,
   onToggleTheme,
   onToggleSound,
-  onOpenProjector,
+  onLaunchSecondScreen,
+  onOpenDisplayControls,
   onOpenSettings,
   onExportExcel,
 }) => {
@@ -46,7 +51,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     state.amendmentList.forList.length +
     state.amendmentList.againstList.length +
     state.amendmentList.toList.length;
-  const scCount = state.securityCouncilList.queue.length;
+  const gslCount = state.generalSpeakersList.queue.length;
   const pendingMotions = state.motions.filter((m) => m.status === 'pending').length;
 
   const tabs: Array<{
@@ -74,10 +79,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       badge: amdCount,
     },
     {
-      id: 'security-council',
-      label: 'Security Council',
-      icon: <Shield size={15} />,
-      badge: scCount,
+      id: 'general-speakers',
+      label: "General Speaker's List",
+      icon: <Mic size={15} />,
+      badge: gslCount,
     },
     {
       id: 'motions',
@@ -87,36 +92,51 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     },
   ];
 
+  const cfg = state.projectorConfig;
+
   return (
-    <header className="slds-global-header">
-      <div className="slds-global-header__top">
+    <header className="masthead">
+      <div className="masthead__top">
         <div className="brand-cluster">
-          <div className="brand-emblem" aria-hidden="true">
-            <Globe2 size={20} />
-          </div>
-          <div className="brand-meta">
-            <div className="brand-title-row">
-              <span className="brand-app-name">Rapporteur</span>
-              <span className="brand-committee-chip">{state.committeeName}</span>
-            </div>
-            <span className="brand-session-subtitle">{state.sessionLabel}</span>
+          <span className="brand-wordmark">Rapporteur</span>
+          <span className="brand-divider" aria-hidden="true" />
+          <div className="committee-heading-group">
+            <h1 className="committee-title">{state.committeeName}</h1>
+            <span className="committee-session">{state.sessionLabel}</span>
           </div>
         </div>
 
         <div className="header-actions">
           <button
             type="button"
-            className="slds-pill-btn slds-pill-btn--brand"
-            onClick={onOpenProjector}
-            title="Delegate Projector View (Alt+P)"
+            className="btn btn--primary"
+            onClick={onLaunchSecondScreen}
+            title="Launch projection on second screen (Alt+P)"
           >
-            <MonitorPlay size={15} />
-            <span>Projector View</span>
+            {projectorConnected && (
+              <span
+                className={`live-dot ${
+                  cfg.blackout ? 'is-blackout' : cfg.frozen ? 'is-frozen' : ''
+                }`}
+              />
+            )}
+            <Tv2 size={15} />
+            <span>{projectorConnected ? 'Second Screen Live' : 'Second Screen'}</span>
           </button>
 
           <button
             type="button"
-            className="slds-pill-btn"
+            className="btn"
+            onClick={onOpenDisplayControls}
+            title="Customize what is shown on the projected screen"
+          >
+            <SlidersHorizontal size={15} />
+            <span>Display Controls</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn"
             onClick={onExportExcel}
             title="Export committee workbook to .xlsx"
           >
@@ -126,7 +146,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
           <button
             type="button"
-            className="slds-pill-btn"
+            className="btn"
             onClick={onToggleSound}
             aria-label={state.soundEnabled ? 'Mute timer chime' : 'Enable timer chime'}
             title={state.soundEnabled ? 'Timer Chime: On' : 'Timer Chime: Off'}
@@ -136,17 +156,17 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
           <button
             type="button"
-            className="slds-pill-btn"
+            className="btn"
             onClick={onToggleTheme}
             aria-label={state.theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-            title={state.theme === 'light' ? 'Cosmos Light' : 'Cosmos Dark'}
+            title={state.theme === 'light' ? 'Archival White' : 'Obsidian Dark'}
           >
             {state.theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
           </button>
 
           <button
             type="button"
-            className="slds-pill-btn"
+            className="btn"
             onClick={onOpenSettings}
             title="Committee settings, presets & Excel import"
           >
@@ -156,17 +176,17 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </div>
       </div>
 
-      <nav className="slds-nav-bar" aria-label="Committee Sections">
+      <nav className="masthead__nav" aria-label="Committee Sections">
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
-            className={`slds-nav-tab ${activeTab === t.id ? 'is-active' : ''}`}
+            className={`nav-tab ${activeTab === t.id ? 'is-active' : ''}`}
             onClick={() => onSelectTab(t.id)}
           >
             {t.icon}
             <span>{t.label}</span>
-            {t.badge !== undefined && <span className="nav-count-badge tabular-nums">{t.badge}</span>}
+            {t.badge !== undefined && <span className="nav-count tabular-nums">{t.badge}</span>}
           </button>
         ))}
       </nav>

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+dist-portable/
+dist-exe/
+tsconfig.tsbuildinfo
+.DS_Store

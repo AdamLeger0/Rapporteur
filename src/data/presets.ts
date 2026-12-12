@@ -1,181 +1,67 @@
-import { CommitteeState, Delegation, SpeakerEntry } from '../types/mun';
+import { CommitteeState, Delegation, PresetId, ProjectorConfig } from '../types/mun';
 import { createId } from '../utils/calculations';
 
-function makeSpeakers(names: string[], prefix: string): SpeakerEntry[] {
-  const base = Date.now();
-  return names.map((delegationName, idx) => ({
-    id: `${prefix}_${idx}_${delegationName.toLowerCase().replace(/[^a-z0-9]/g, '')}`,
-    delegationName,
-    addedAt: base + idx,
-  }));
+export const DEFAULT_PROJECTOR_CONFIG: ProjectorConfig = {
+  scene: 'follow',
+  frozen: false,
+  blackout: false,
+  fontScale: 'standard',
+  showHeader: true,
+  showQuorumStrip: true,
+  showPoiAndTimeInStrip: true,
+  showActiveSpeaker: true,
+  showTimer: true,
+  showPoiPips: true,
+  showSpeakerQueues: true,
+  showVoteTotals: true,
+  showIndividualVotes: false,
+  showRightsQueue: true,
+  showAnnouncementBanner: false,
+  bannerText: '',
+  holdScreenTitle: 'Committee in Recess',
+  holdScreenSubtitle: 'Please stand by for the Chair to resume session.',
+};
+
+const P5_NAMES = new Set([
+  'china',
+  'france',
+  'russian federation',
+  'united kingdom',
+  'united states',
+]);
+
+function makeDelegations(names: string[], prefix: string): Delegation[] {
+  return [...names]
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => ({
+      id: createId(prefix),
+      name,
+      attendance: 'present',
+      vote: null,
+      isP5: P5_NAMES.has(name.toLowerCase()),
+    }));
 }
 
-export function createWumun261Preset(): CommitteeState {
-  const delegations: Delegation[] = [
-    { id: 'del_costa_rica', name: 'Costa Rica', attendance: 'absent', vote: null },
-    { id: 'del_drc', name: 'DRC', attendance: 'present_and_voting', vote: null },
-    { id: 'del_germany', name: 'Germany', attendance: 'present', vote: null },
-    { id: 'del_israel', name: 'Israel', attendance: 'absent', vote: null },
-    { id: 'del_italy', name: 'Italy', attendance: 'absent', vote: null },
-    { id: 'del_jamaica', name: 'Jamaica', attendance: 'absent', vote: null },
-    { id: 'del_mexico', name: 'Mexico', attendance: 'present_and_voting', vote: null },
-    { id: 'del_mozambique', name: 'Mozambique', attendance: 'absent', vote: null },
-    { id: 'del_netherlands', name: 'Netherlands', attendance: 'present', vote: null },
-    { id: 'del_poland', name: 'Poland', attendance: 'present', vote: null },
-    { id: 'del_rok', name: 'Republic of Korea', attendance: 'absent', vote: null },
-    {
-      id: 'del_russia',
-      name: 'Russian Federation',
-      attendance: 'present_and_voting',
-      vote: null,
-      isP5: true,
-    },
-    { id: 'del_samoa', name: 'Samoa', attendance: 'absent', vote: null },
-    { id: 'del_saudi_arabia', name: 'Saudi Arabia', attendance: 'absent', vote: null },
-    { id: 'del_sierra_leone', name: 'Sierra Leone', attendance: 'present', vote: null },
-    { id: 'del_south_africa', name: 'South Africa', attendance: 'absent', vote: null },
-    { id: 'del_turkiye', name: 'Turkiye', attendance: 'present', vote: null },
-    {
-      id: 'del_uk',
-      name: 'UK',
-      attendance: 'present_and_voting',
-      vote: null,
-      isP5: true,
-    },
-    { id: 'del_ukraine', name: 'Ukraine', attendance: 'present', vote: null },
-    { id: 'del_vietnam', name: 'Vietnam', attendance: 'absent', vote: null },
-    { id: 'del_yemen', name: 'Yemen', attendance: 'present_and_voting', vote: null },
-  ];
-
+function makeBaseCommittee(overrides: {
+  committeeName: string;
+  sessionLabel: string;
+  delegations: Delegation[];
+  enableP5Veto?: boolean;
+  gslSeconds?: number;
+}): CommitteeState {
   return {
-    committeeName: 'WUMUN Committee',
-    sessionLabel: 'Session 261 / Topic 260',
+    committeeName: overrides.committeeName,
+    sessionLabel: overrides.sessionLabel,
     importantQuestion: false,
     rollCallPoi: 0,
     rollCallSpeakerTimeSeconds: 0,
     enforcePVNoAbstain: true,
-    enableP5Veto: false,
-    delegations,
-    resolutionList: {
-      title: 'Resolution Speakers List 260',
-      poi: 2,
-      speakerTimeSeconds: 20,
-      forList: makeSpeakers(['Yemen', 'United Kingdom'], 'res_for'),
-      againstList: makeSpeakers(['Mexico', 'Turkiye', 'DRC'], 'res_ag'),
-      toList: makeSpeakers(['Russia', 'Germany', 'Sierra Leone', 'Poland'], 'res_to'),
-      spokenHistory: [],
-      activeSpeaker: null,
-    },
-    amendmentList: {
-      title: 'Amendment Speakers List 260',
-      poi: 1,
-      speakerTimeSeconds: 15,
-      forList: makeSpeakers(['Sierra Leone', 'Germany', 'UK'], 'amd_for'),
-      againstList: makeSpeakers(['Turkiye', 'Mexico', 'Poland', 'Yemen'], 'amd_ag'),
-      toList: makeSpeakers(['Ukraine', 'DRC', 'Russia'], 'amd_to'),
-      spokenHistory: [],
-      activeSpeaker: null,
-    },
-    securityCouncilList: {
-      title: 'Security Council — General Speaker\'s List',
-      poi: 2,
-      speakerTimeSeconds: 30,
-      queue: [],
-      spokenHistory: [],
-      activeSpeaker: null,
-    },
-    motions: [],
-    voteHistory: [],
-    theme: 'light',
-    soundEnabled: true,
-  };
-}
-
-export function createSecurityCouncil15Preset(): CommitteeState {
-  const members: Array<{ name: string; isP5?: boolean }> = [
-    { name: 'Algeria' },
-    { name: 'China', isP5: true },
-    { name: 'Denmark' },
-    { name: 'France', isP5: true },
-    { name: 'Greece' },
-    { name: 'Guyana' },
-    { name: 'Pakistan' },
-    { name: 'Panama' },
-    { name: 'Republic of Korea' },
-    { name: 'Russian Federation', isP5: true },
-    { name: 'Sierra Leone' },
-    { name: 'Slovenia' },
-    { name: 'Somalia' },
-    { name: 'United Kingdom', isP5: true },
-    { name: 'United States', isP5: true },
-  ];
-
-  const delegations: Delegation[] = members.map((m) => ({
-    id: createId('sc'),
-    name: m.name,
-    attendance: 'present',
-    vote: null,
-    isP5: m.isP5,
-  }));
-
-  return {
-    committeeName: 'UN Security Council',
-    sessionLabel: 'WUMUN Security Council',
-    importantQuestion: false,
-    rollCallPoi: 2,
-    rollCallSpeakerTimeSeconds: 30,
-    enforcePVNoAbstain: true,
-    enableP5Veto: true,
-    delegations,
-    resolutionList: {
-      title: 'Draft Resolution Speakers List',
-      poi: 2,
-      speakerTimeSeconds: 30,
-      forList: [],
-      againstList: [],
-      toList: [],
-      spokenHistory: [],
-      activeSpeaker: null,
-    },
-    amendmentList: {
-      title: 'Amendment Speakers List',
-      poi: 1,
-      speakerTimeSeconds: 20,
-      forList: [],
-      againstList: [],
-      toList: [],
-      spokenHistory: [],
-      activeSpeaker: null,
-    },
-    securityCouncilList: {
-      title: 'Security Council — General Speaker\'s List',
-      poi: 2,
-      speakerTimeSeconds: 30,
-      queue: makeSpeakers(['United States', 'China', 'France'], 'sc_gsl'),
-      spokenHistory: [],
-      activeSpeaker: null,
-    },
-    motions: [],
-    voteHistory: [],
-    theme: 'light',
-    soundEnabled: true,
-  };
-}
-
-export function createEmptyCommitteePreset(): CommitteeState {
-  return {
-    committeeName: 'New MUN Committee',
-    sessionLabel: 'Session 1',
-    importantQuestion: false,
-    rollCallPoi: 2,
-    rollCallSpeakerTimeSeconds: 60,
-    enforcePVNoAbstain: true,
-    enableP5Veto: false,
-    delegations: [],
+    enableP5Veto: overrides.enableP5Veto ?? false,
+    delegations: overrides.delegations,
     resolutionList: {
       title: 'Resolution Speakers List',
       poi: 2,
-      speakerTimeSeconds: 30,
+      speakerTimeSeconds: 20,
       forList: [],
       againstList: [],
       toList: [],
@@ -185,24 +71,230 @@ export function createEmptyCommitteePreset(): CommitteeState {
     amendmentList: {
       title: 'Amendment Speakers List',
       poi: 1,
-      speakerTimeSeconds: 20,
+      speakerTimeSeconds: 15,
       forList: [],
       againstList: [],
       toList: [],
       spokenHistory: [],
       activeSpeaker: null,
     },
-    securityCouncilList: {
-      title: 'Security Council — General Speaker\'s List',
+    generalSpeakersList: {
+      title: "General Speaker's List",
       poi: 2,
-      speakerTimeSeconds: 30,
+      speakerTimeSeconds: overrides.gslSeconds ?? 30,
       queue: [],
       spokenHistory: [],
       activeSpeaker: null,
     },
     motions: [],
     voteHistory: [],
+    projectorConfig: { ...DEFAULT_PROJECTOR_CONFIG },
     theme: 'light',
     soundEnabled: true,
   };
+}
+
+export function createBlankCommitteePreset(): CommitteeState {
+  return makeBaseCommittee({
+    committeeName: 'Untitled Committee',
+    sessionLabel: 'Blank Session',
+    delegations: [],
+    enableP5Veto: false,
+    gslSeconds: 30,
+  });
+}
+
+export function createGeneralAssemblyPreset(): CommitteeState {
+  const members = [
+    'Argentina',
+    'Australia',
+    'Brazil',
+    'Canada',
+    'China',
+    'Costa Rica',
+    'DRC',
+    'Egypt',
+    'France',
+    'Germany',
+    'India',
+    'Indonesia',
+    'Israel',
+    'Italy',
+    'Jamaica',
+    'Japan',
+    'Mexico',
+    'Mozambique',
+    'Netherlands',
+    'Nigeria',
+    'Poland',
+    'Republic of Korea',
+    'Russian Federation',
+    'Saudi Arabia',
+    'Sierra Leone',
+    'South Africa',
+    'Turkiye',
+    'Ukraine',
+    'United Kingdom',
+    'United States',
+  ];
+
+  return makeBaseCommittee({
+    committeeName: 'General Assembly',
+    sessionLabel: 'UN General Assembly Plenary',
+    delegations: makeDelegations(members, 'ga'),
+    enableP5Veto: false,
+    gslSeconds: 60,
+  });
+}
+
+export function createSocialHumanitarianPreset(): CommitteeState {
+  const members = [
+    'Argentina',
+    'Australia',
+    'Bangladesh',
+    'Brazil',
+    'Canada',
+    'Colombia',
+    'Costa Rica',
+    'DRC',
+    'Egypt',
+    'Ethiopia',
+    'France',
+    'Germany',
+    'India',
+    'Indonesia',
+    'Italy',
+    'Japan',
+    'Jordan',
+    'Kenya',
+    'Mexico',
+    'Netherlands',
+    'Norway',
+    'Philippines',
+    'Poland',
+    'South Africa',
+  ];
+
+  return makeBaseCommittee({
+    committeeName: 'Social Humanitarian',
+    sessionLabel: 'Third Committee (SOCHUM)',
+    delegations: makeDelegations(members, 'sochum'),
+    enableP5Veto: false,
+    gslSeconds: 60,
+  });
+}
+
+export function createLegalCommitteePreset(): CommitteeState {
+  const members = [
+    'Australia',
+    'Austria',
+    'Belgium',
+    'Brazil',
+    'Canada',
+    'Chile',
+    'China',
+    'Egypt',
+    'Finland',
+    'France',
+    'Germany',
+    'India',
+    'Ireland',
+    'Italy',
+    'Japan',
+    'Mexico',
+    'Netherlands',
+    'New Zealand',
+    'Nigeria',
+    'Republic of Korea',
+    'Russian Federation',
+    'Singapore',
+    'South Africa',
+    'Switzerland',
+  ];
+
+  return makeBaseCommittee({
+    committeeName: 'Legal Committee',
+    sessionLabel: 'Sixth Committee (Legal)',
+    delegations: makeDelegations(members, 'legal'),
+    enableP5Veto: false,
+    gslSeconds: 60,
+  });
+}
+
+export function createSecurityCouncilPreset(): CommitteeState {
+  const members = [
+    'Algeria',
+    'China',
+    'Denmark',
+    'France',
+    'Greece',
+    'Guyana',
+    'Pakistan',
+    'Panama',
+    'Republic of Korea',
+    'Russian Federation',
+    'Sierra Leone',
+    'Slovenia',
+    'Somalia',
+    'United Kingdom',
+    'United States',
+  ];
+
+  return makeBaseCommittee({
+    committeeName: 'Security Council',
+    sessionLabel: 'UN Security Council',
+    delegations: makeDelegations(members, 'unsc'),
+    enableP5Veto: true,
+    gslSeconds: 30,
+  });
+}
+
+export interface CommitteePresetOption {
+  id: PresetId;
+  code: string;
+  label: string;
+  subtitle: string;
+}
+
+export const COMMITTEE_PRESETS: CommitteePresetOption[] = [
+  {
+    id: 'general-assembly',
+    code: 'Preset A',
+    label: 'General Assembly',
+    subtitle: '30 Member States · 60s GSL · Standard Plenary',
+  },
+  {
+    id: 'social-humanitarian',
+    code: 'Preset B',
+    label: 'Social Humanitarian',
+    subtitle: '24 Member States · 60s GSL · Third Committee (SOCHUM)',
+  },
+  {
+    id: 'legal-committee',
+    code: 'Preset C',
+    label: 'Legal Committee',
+    subtitle: '24 Member States · 60s GSL · Sixth Committee (Legal)',
+  },
+  {
+    id: 'security-council',
+    code: 'Preset D',
+    label: 'Security Council',
+    subtitle: '15 Member States · 30s GSL · P5 Veto Enabled',
+  },
+];
+
+export function buildPresetState(preset: PresetId): CommitteeState {
+  switch (preset) {
+    case 'general-assembly':
+      return createGeneralAssemblyPreset();
+    case 'social-humanitarian':
+      return createSocialHumanitarianPreset();
+    case 'legal-committee':
+      return createLegalCommitteePreset();
+    case 'security-council':
+      return createSecurityCouncilPreset();
+    case 'blank':
+    default:
+      return createBlankCommitteePreset();
+  }
 }

@@ -17,7 +17,7 @@ interface HighlightsPanelProps {
   onChangeSpeakerTime: (nextSeconds: number) => void;
 }
 
-const TIME_PRESETS = [15, 20, 30, 45, 60, 90];
+const TIME_PRESETS = [15, 20, 30, 60];
 
 export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
   state,
@@ -35,8 +35,8 @@ export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
       ? state.resolutionList.poi
       : activeTab === 'amendment-speakers'
         ? state.amendmentList.poi
-        : activeTab === 'security-council'
-          ? state.securityCouncilList.poi
+        : activeTab === 'general-speakers'
+          ? state.generalSpeakersList.poi
           : state.rollCallPoi;
 
   const currentSpeakerTime =
@@ -44,8 +44,8 @@ export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
       ? state.resolutionList.speakerTimeSeconds
       : activeTab === 'amendment-speakers'
         ? state.amendmentList.speakerTimeSeconds
-        : activeTab === 'security-council'
-          ? state.securityCouncilList.speakerTimeSeconds
+        : activeTab === 'general-speakers'
+          ? state.generalSpeakersList.speakerTimeSeconds
           : state.rollCallSpeakerTimeSeconds;
 
   const [editingTime, setEditingTime] = useState(false);
@@ -60,55 +60,53 @@ export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
   };
 
   return (
-    <section className="highlights-panel" aria-label="Live Committee Quorum and Debate Parameters">
-      <div className="highlight-cell">
-        <span className="highlight-label">
+    <section className="highlights-ledger" aria-label="Live Committee Quorum and Debate Parameters">
+      <div className="ledger-cell">
+        <span className="ledger-label">
           <Users size={12} />
           Present
         </span>
-        <span className="highlight-value tabular-nums">{attendance.totalPresent}</span>
-        <span className="highlight-sub tabular-nums">
+        <span className="ledger-value tabular-nums">{attendance.totalPresent}</span>
+        <span className="ledger-sub tabular-nums">
           {attendance.presentOnly} Present · {attendance.presentAndVoting} P&amp;V
         </span>
       </div>
 
-      <div className={`highlight-cell ${!state.importantQuestion ? 'is-highlighted' : ''}`}>
-        <span className="highlight-label">Simple Majority</span>
-        <span className="highlight-value tabular-nums">{simpleMajority}</span>
-        <span className="highlight-sub">
+      <div className={`ledger-cell ${!state.importantQuestion ? 'is-highlighted' : ''}`}>
+        <span className="ledger-label">Simple Majority</span>
+        <span className="ledger-value tabular-nums">{simpleMajority}</span>
+        <span className="ledger-sub">
           {!state.importantQuestion ? 'Active threshold' : 'Procedural votes'}
         </span>
       </div>
 
-      <div className={`highlight-cell ${state.importantQuestion ? 'is-iq-active' : ''}`}>
-        <span className="highlight-label">2/3rd Majority</span>
-        <span className="highlight-value tabular-nums">{twoThirds}</span>
-        <span className="highlight-sub">
+      <div className={`ledger-cell ${state.importantQuestion ? 'is-iq-active' : ''}`}>
+        <span className="ledger-label">2/3rd Majority</span>
+        <span className="ledger-value tabular-nums">{twoThirds}</span>
+        <span className="ledger-sub">
           {state.importantQuestion ? 'Active (IQ)' : 'If IQ invoked'}
         </span>
       </div>
 
-      <div className={`highlight-cell ${state.importantQuestion ? 'is-iq-active' : ''}`}>
-        <span className="highlight-label">
+      <div className={`ledger-cell ${state.importantQuestion ? 'is-iq-active' : ''}`}>
+        <span className="ledger-label">
           <AlertTriangle size={12} />
           Important Question
         </span>
         <div style={{ marginTop: '0.15rem' }}>
           <button
             type="button"
-            className={`slds-pill-btn slds-pill-btn--sm ${
-              state.importantQuestion ? 'slds-pill-btn--warning' : ''
-            }`}
+            className={`btn btn--sm ${state.importantQuestion ? 'btn--warning' : ''}`}
             onClick={onToggleIQ}
           >
             {state.importantQuestion ? 'YES — 2/3rd Req.' : 'NO — Simple Maj.'}
           </button>
         </div>
-        <span className="highlight-sub">Click to toggle IQ</span>
+        <span className="ledger-sub">Click to toggle IQ</span>
       </div>
 
-      <div className="highlight-cell">
-        <span className="highlight-label">
+      <div className="ledger-cell">
+        <span className="ledger-label">
           <HelpCircle size={12} />
           POIs Allowed
         </span>
@@ -122,7 +120,7 @@ export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
           >
             <Minus size={13} />
           </button>
-          <span className="highlight-value tabular-nums" style={{ minWidth: '1.6rem', textAlign: 'center' }}>
+          <span className="ledger-value tabular-nums" style={{ minWidth: '1.6rem', textAlign: 'center' }}>
             {currentPoi}
           </span>
           <button
@@ -134,11 +132,11 @@ export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
             <Plus size={13} />
           </button>
         </div>
-        <span className="highlight-sub">For active tab</span>
+        <span className="ledger-sub">For active tab</span>
       </div>
 
-      <div className="highlight-cell">
-        <span className="highlight-label">
+      <div className="ledger-cell">
+        <span className="ledger-label">
           <Clock size={12} />
           Speaker&apos;s Time
         </span>
@@ -146,7 +144,7 @@ export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
           <div className="flex-row" style={{ marginTop: '0.15rem' }}>
             <input
               type="text"
-              className="slds-input"
+              className="field-input"
               style={{ width: '78px', height: '28px', padding: '0 0.45rem' }}
               value={timeDraft}
               placeholder="e.g. 30"
@@ -176,13 +174,13 @@ export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
             }}
             title="Click to edit speaker time (seconds or MM:SS)"
           >
-            <span className="highlight-value tabular-nums">
+            <span className="ledger-value tabular-nums">
               {currentSpeakerTime > 0 ? formatTime(currentSpeakerTime) : '0:00'}
             </span>
           </button>
         )}
         <div className="flex-row flex-wrap" style={{ gap: '0.2rem', marginTop: '0.15rem' }}>
-          {TIME_PRESETS.slice(0, 4).map((sec) => (
+          {TIME_PRESETS.map((sec) => (
             <button
               key={sec}
               type="button"

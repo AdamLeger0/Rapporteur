@@ -1,31 +1,48 @@
-# Rapporteur — WUMUN Committee Console
+# Rapporteur — MUN Committee Console
 
-A modern Model United Nations (MUN) committee management application designed for **WUMUN** in the **Salesforce Lightning Design System 2 (SLDS 2 / Cosmos)** visual style, combining full parity with the WUMUN Excel workbook and Muncoordinated-2–inspired dais ergonomics.
+A local-first Model United Nations (MUN) committee management application styled with the **United Nations Visual Identity** (**Roboto / Roboto Condensed / Roboto Mono**, UN Blue `#009EDB`, UN Deep Blue `#00689D`, and UN SDG semantic accents) over warm archival light and obsidian dark backgrounds (see [DESIGN.md](DESIGN.md)).
 
-## Features
+## One-Click Startup (Chairs & Rapporteurs)
 
-- **SLDS 2 Cosmos Interface & Dark Mode**: Built with semantic CSS custom properties (`--slds-g-color-*`, `--slds-g-radius-*`), soft rounded cards, pill buttons, and full Light/Dark theme support.
-- **Persistent Quorum & Majority Highlights Strip**: Displays live `Present` (`Present + Present & Voting`), `Simple Majority`, `2/3rd Majority`, interactive `Important Question (IQ)` toggle, `POI` stepper, and `Speaker's Time` editor without duplicating cells across tabs.
-- **Roll Call & Voting (`Roll Call 261`)**:
-  - Track `Present`, `Present and Voting`, and `Absent` delegations.
-  - Supports `For`, `For With Rights`, `Against`, `Against With Rights`, `Abstain`, `Abstain With Rights`, and `Pass`, with automatic Rights of Explanation queue and optional `P & V` no-abstention enforcement.
-  - **Guided Roll Call Vote** mode with single-keystroke shortcuts (`F`, `Shift+F`, `A`, `Shift+A`, `B`, `Shift+B`, `P`) and Round 2 handling for Passes.
-  - Vote History log and optional P5 Veto detection.
-- **Resolution & Amendment Speakers Lists (`260`)**:
-  - 3-column `FOR` / `AGAINST` / `TO` speaker queues with reorder, quick-add, and active speaker floor tracking.
-  - Built-in countdown timer with progress bar, clickable POI pips, and gentle Web Audio end-of-speech chime.
-- **Security Council**:
-  - Dedicated General Speaker's List with `30s` / `2 POIs` defaults, P5 Veto toggle, and a 1-click 15-Member UNSC preset.
-- **Motions & Caucuses**:
-  - Automatically ranks motions by disruptiveness and provides dual countdown timers for Moderated and Unmoderated Caucuses.
-- **Projector View (`Alt+P`) & Excel Import/Export (`.xlsx`)**:
-  - Full-screen delegate display mode and bidirectional `.xlsx` import/export compatible with the WUMUN 4-sheet workbook structure.
+1. **Standalone Windows Executable (`dist-exe/Rapporteur.exe`)**:
+   - Build once with `npm run build:exe`.
+   - Copy the single **`dist-exe/Rapporteur.exe`** file to any Windows PC or USB drive and double-click it—no Node.js, no installation, and no admin permissions required. It starts a local server (`http://localhost:4173/`) and opens Rapporteur automatically.
 
-## Development
+2. **Windows Double-Click Batch Launcher (`Start-Rapporteur.bat`)**:
+   - Double-click **`Start-Rapporteur.bat`** in the project folder.
+   - Automatically builds if needed, launches a local + LAN Wi-Fi server (using Node.js if installed, or built-in Windows PowerShell / `Rapporteur.exe` if Node.js is absent), and opens your browser.
+
+3. **macOS / Linux Double-Click Launcher (`Start-Rapporteur.command`)**:
+   - Run `chmod +x Start-Rapporteur.command` once, then double-click to launch via Node.js or Python 3.
+
+4. **Zero-Dependency Portable HTML (`dist-portable/index.html`) & Offline PWA**:
+   - Run `npm run build:portable` to generate a single-file HTML bundle at `dist-portable/index.html` for any device/browser, or click **Install App / Add to Home Screen** when served over HTTP/LAN for offline tablet/phone use.
+
+## Second-Screen Projection & Rapporteur Controls
+
+- Click **`Second Screen`** (or press `Alt+P`) to launch the dedicated `#projector` window automatically targeted to your external/second monitor (using the Window Management API with automatic extended-display fallback).
+- Use **`Display Controls`** to open the slide-over control panel without leaving your console:
+  - Choose the exact projected view (**Follow Active Tab**, **Live Voting Tally**, **Roll Call & Votes**, **Resolution Speakers**, **Amendment Speakers**, **General Speaker's List**, **Motions & Caucus**, or **Hold / Announcement**).
+  - Toggle individual projector elements (header, quorum strip, POI & time, active speaker, live timer, POI pips, speaker queues, vote totals, individual delegation votes grid, rights queue).
+  - **Freeze Display** while editing queues, trigger a **Hold / Recess Screen**, adjust text scale (`Compact` to `Auditorium`), or push a live **Announcement Banner**.
+
+## Committee Presets & Core Features
+
+- **Blank Committee Default**: Opens clean for custom rosters, `.xlsx` import, or one-click presets:
+  - **General Assembly** (30 Member States)
+  - **Social Humanitarian** (24 Member States)
+  - **Legal Committee** (24 Member States)
+  - **Security Council** (15 Member States, P5 Veto tracking enabled)
+- **Full WUMUN Excel Parity**: Bidirectional `.xlsx` import/export, Roll Call & Guided Voting (`F`, `Shift+F`, `A`, `Shift+A`, `B`, `Shift+B`, `P`), Resolution & Amendment `FOR`/`AGAINST`/`TO` speakers lists, General Speaker's List, and disruptiveness-sorted Motions & Caucuses.
+
+## Development Commands
 
 ```bash
 npm install
 npm run dev
 npm test
+npm run typecheck
 npm run build
+npm run build:portable
+npm run build:exe
 ```

@@ -6,7 +6,7 @@ import {
   SpeakerEntry,
   VoteChoice,
 } from '../types/mun';
-import { createWumun261Preset } from '../data/presets';
+import { createBlankCommitteePreset } from '../data/presets';
 import { createId, parseTimeInput } from './calculations';
 
 const VOTE_TO_EXCEL: Record<Exclude<VoteChoice, null>, string> = {
@@ -46,7 +46,7 @@ function isTruthyCell(raw: unknown): boolean {
 export function exportCommitteeToExcel(state: CommitteeState): void {
   const wb = XLSX.utils.book_new();
 
-  // 1. Roll Call Sheet (matches WUMUN Roll Call 261 layout + formulas)
+  // 1. Roll Call Sheet (matches WUMUN Roll Call layout + formulas)
   const rollRows: (string | number | boolean | { f: string })[][] = [];
   const totalRows = Math.max(state.delegations.length + 1, 22);
 
@@ -75,7 +75,6 @@ export function exportCommitteeToExcel(state: CommitteeState): void {
     rollRows[r][4] = del.vote ? VOTE_TO_EXCEL[del.vote] : '';
   });
 
-  // Stats block (G/H) + Notes (I)
   rollRows[1][8] = 'IQ= Important Question';
   rollRows[2][6] = 'Present : ';
   rollRows[2][7] = { f: 'COUNTIF(B$2:B1044, TRUE)+COUNTIF(C$2:C1044, TRUE)' };
@@ -92,14 +91,12 @@ export function exportCommitteeToExcel(state: CommitteeState): void {
   rollRows[7][6] = "Speaker's Time: ";
   rollRows[7][7] = state.rollCallSpeakerTimeSeconds;
 
-  // Legend
   rollRows[10][6] = 'ag = against';
   rollRows[11][6] = 'agr = against with rights';
   rollRows[12][6] = 'for = for';
   rollRows[13][6] = 'f with r = for with rights';
   rollRows[14][6] = 'ab = abstain';
 
-  // Totals
   rollRows[16][6] = 'Total For:';
   rollRows[16][7] = {
     f: 'COUNTIF($E$2:$E1044, "For") + COUNTIF($E$2:$E1044, "For With Rights")',
@@ -136,7 +133,6 @@ export function exportCommitteeToExcel(state: CommitteeState): void {
   ];
   XLSX.utils.book_append_sheet(wb, wsRoll, 'Roll Call');
 
-  // Helper for Resolution & Amendment Speakers sheets
   const buildStanceSheet = (
     title: string,
     forList: SpeakerEntry[],
@@ -218,48 +214,48 @@ export function exportCommitteeToExcel(state: CommitteeState): void {
     'Amendment Speakers List'
   );
 
-  // 4. Security Council Sheet
-  const scMax = Math.max(state.securityCouncilList.queue.length + 1, 7);
-  const scRows: (string | number | boolean | { f: string })[][] = [];
-  for (let i = 0; i < scMax; i++) {
-    scRows.push(new Array(5).fill(''));
+  // 4. General Speakers List Sheet
+  const gslMax = Math.max(state.generalSpeakersList.queue.length + 1, 7);
+  const gslRows: (string | number | boolean | { f: string })[][] = [];
+  for (let i = 0; i < gslMax; i++) {
+    gslRows.push(new Array(5).fill(''));
   }
-  scRows[0][0] = state.securityCouncilList.title;
-  scRows[0][2] = 'Present : ';
-  scRows[0][3] = { f: "'Roll Call'!$H$3" };
-  scRows[0][4] = 'Notes:';
+  gslRows[0][0] = state.generalSpeakersList.title;
+  gslRows[0][2] = 'Present : ';
+  gslRows[0][3] = { f: "'Roll Call'!$H$3" };
+  gslRows[0][4] = 'Notes:';
 
-  scRows[1][2] = 'Majority: ';
-  scRows[1][3] = { f: "'Roll Call'!$H$4" };
-  scRows[1][4] = 'IQ= Important Question';
+  gslRows[1][2] = 'Majority: ';
+  gslRows[1][3] = { f: "'Roll Call'!$H$4" };
+  gslRows[1][4] = 'IQ= Important Question';
 
-  scRows[2][2] = '2/3rd: ';
-  scRows[2][3] = { f: "'Roll Call'!$H$5" };
+  gslRows[2][2] = '2/3rd: ';
+  gslRows[2][3] = { f: "'Roll Call'!$H$5" };
 
-  scRows[3][2] = 'IQ: ';
-  scRows[3][3] = { f: "'Roll Call'!$H$6" };
+  gslRows[3][2] = 'IQ: ';
+  gslRows[3][3] = { f: "'Roll Call'!$H$6" };
 
-  scRows[4][2] = 'POI: ';
-  scRows[4][3] = state.securityCouncilList.poi;
+  gslRows[4][2] = 'POI: ';
+  gslRows[4][3] = state.generalSpeakersList.poi;
 
-  scRows[5][2] = "Speaker's Time: ";
-  scRows[5][3] = `${state.securityCouncilList.speakerTimeSeconds} secs`;
+  gslRows[5][2] = "Speaker's Time: ";
+  gslRows[5][3] = `${state.generalSpeakersList.speakerTimeSeconds} secs`;
 
-  state.securityCouncilList.queue.forEach((sp, idx) => {
-    scRows[idx + 1][0] = sp.delegationName;
+  state.generalSpeakersList.queue.forEach((sp, idx) => {
+    gslRows[idx + 1][0] = sp.delegationName;
   });
 
-  const wsSc = XLSX.utils.aoa_to_sheet(scRows);
-  wsSc['!cols'] = [
+  const wsGsl = XLSX.utils.aoa_to_sheet(gslRows);
+  wsGsl['!cols'] = [
     { wch: 24 },
     { wch: 4 },
     { wch: 16 },
     { wch: 12 },
     { wch: 28 },
   ];
-  XLSX.utils.book_append_sheet(wb, wsSc, 'Security Council');
+  XLSX.utils.book_append_sheet(wb, wsGsl, 'General Speakers List');
 
-  const safeName = (state.committeeName || 'WUMUN_Committee')
+  const safeName = (state.committeeName || 'MUN_Committee')
     .replace(/[^a-zA-Z0-9_-]+/g, '_')
     .replace(/^_+|_+$/g, '');
   XLSX.writeFile(wb, `${safeName}_Rapporteur.xlsx`);
@@ -278,7 +274,6 @@ function extractSpeakersFromStanceSheet(ws: XLSX.WorkSheet) {
   let poi = 2;
   let speakerTimeSeconds = 20;
 
-  // Find header row with FOR / AGAINST / TO
   let headerRowIdx = 1;
   for (let r = 0; r < Math.min(rows.length, 5); r++) {
     const c0 = String(rows[r]?.[0] || '').trim().toUpperCase();
@@ -299,7 +294,6 @@ function extractSpeakersFromStanceSheet(ws: XLSX.WorkSheet) {
     if (tName) toList.push({ id: createId('sp'), delegationName: tName, addedAt: Date.now() + r });
   }
 
-  // Scan label/value cells for POI and Speaker's Time
   for (let r = 0; r < Math.min(rows.length, 15); r++) {
     const row = rows[r] || [];
     for (let c = 0; c < row.length - 1; c++) {
@@ -323,16 +317,14 @@ export async function importCommitteeFromExcel(
 ): Promise<CommitteeState> {
   const buffer = await file.arrayBuffer();
   const wb = XLSX.read(buffer, { type: 'array' });
-  const base = createWumun261Preset();
   const next: CommitteeState = {
     ...currentState,
     delegations: [],
     resolutionList: { ...currentState.resolutionList, forList: [], againstList: [], toList: [], activeSpeaker: null },
     amendmentList: { ...currentState.amendmentList, forList: [], againstList: [], toList: [], activeSpeaker: null },
-    securityCouncilList: { ...currentState.securityCouncilList, queue: [], activeSpeaker: null },
+    generalSpeakersList: { ...currentState.generalSpeakersList, queue: [], activeSpeaker: null },
   };
 
-  // Find Roll Call sheet or first sheet
   const rollSheetName =
     wb.SheetNames.find((n) => n.toLowerCase().includes('roll call')) || wb.SheetNames[0];
   if (rollSheetName) {
@@ -365,9 +357,16 @@ export async function importCommitteeFromExcel(
       }
 
       const vote = isWumunRollCall ? excelVoteToChoice(row[4]) : null;
-      const isP5 = ['china', 'france', 'russian federation', 'russia', 'uk', 'united kingdom', 'united states', 'usa'].includes(
-        name.toLowerCase()
-      );
+      const isP5 = [
+        'china',
+        'france',
+        'russian federation',
+        'russia',
+        'uk',
+        'united kingdom',
+        'united states',
+        'usa',
+      ].includes(name.toLowerCase());
       delegations.push({
         id: createId('del'),
         name,
@@ -377,13 +376,8 @@ export async function importCommitteeFromExcel(
       });
     }
 
-    if (delegations.length > 0) {
-      next.delegations = delegations;
-    } else {
-      next.delegations = base.delegations;
-    }
+    next.delegations = delegations;
 
-    // Parse IQ, POI, Speaker's Time from Roll Call sheet
     for (let r = 0; r < Math.min(rows.length, 15); r++) {
       const row = rows[r] || [];
       for (let c = 0; c < row.length - 1; c++) {
@@ -400,7 +394,6 @@ export async function importCommitteeFromExcel(
     }
   }
 
-  // Resolution Speakers List
   const resSheetName = wb.SheetNames.find((n) => n.toLowerCase().includes('resolution'));
   if (resSheetName) {
     const parsed = extractSpeakersFromStanceSheet(wb.Sheets[resSheetName]);
@@ -415,7 +408,6 @@ export async function importCommitteeFromExcel(
     };
   }
 
-  // Amendment Speakers List
   const amdSheetName = wb.SheetNames.find((n) => n.toLowerCase().includes('amendment'));
   if (amdSheetName) {
     const parsed = extractSpeakersFromStanceSheet(wb.Sheets[amdSheetName]);
@@ -430,16 +422,19 @@ export async function importCommitteeFromExcel(
     };
   }
 
-  // Security Council Sheet
-  const scSheetName = wb.SheetNames.find((n) => n.toLowerCase().includes('security council'));
-  if (scSheetName) {
-    const rows = getSheetRows(wb.Sheets[scSheetName]);
-    const title = String(rows[0]?.[0] || "Security Council — General Speaker's List").trim();
+  const gslSheetName = wb.SheetNames.find(
+    (n) =>
+      n.toLowerCase().includes('general speaker') ||
+      n.toLowerCase().includes('security council')
+  );
+  if (gslSheetName) {
+    const rows = getSheetRows(wb.Sheets[gslSheetName]);
+    const title = String(rows[0]?.[0] || "General Speaker's List").trim();
     const queue: SpeakerEntry[] = [];
     for (let r = 1; r < rows.length; r++) {
       const name = String(rows[r]?.[0] || '').trim();
       if (name) {
-        queue.push({ id: createId('scsp'), delegationName: name, addedAt: Date.now() + r });
+        queue.push({ id: createId('gsl'), delegationName: name, addedAt: Date.now() + r });
       }
     }
     let poi = 2;
@@ -457,8 +452,8 @@ export async function importCommitteeFromExcel(
         }
       }
     }
-    next.securityCouncilList = {
-      ...next.securityCouncilList,
+    next.generalSpeakersList = {
+      ...next.generalSpeakersList,
       title,
       queue,
       poi,
@@ -473,7 +468,7 @@ export function exportCommitteeToJson(state: CommitteeState): void {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const safeName = (state.committeeName || 'WUMUN_Committee')
+  const safeName = (state.committeeName || 'MUN_Committee')
     .replace(/[^a-zA-Z0-9_-]+/g, '_')
     .replace(/^_+|_+$/g, '');
   a.href = url;
@@ -483,8 +478,10 @@ export function exportCommitteeToJson(state: CommitteeState): void {
 }
 
 export function parseCommitteeFromJson(raw: string): CommitteeState {
-  const parsed = JSON.parse(raw) as Partial<CommitteeState>;
-  const fallback = createWumun261Preset();
+  const parsed = JSON.parse(raw) as Partial<CommitteeState> & {
+    securityCouncilList?: CommitteeState['generalSpeakersList'];
+  };
+  const fallback = createBlankCommitteePreset();
   if (!parsed || !Array.isArray(parsed.delegations)) {
     throw new Error('Invalid Rapporteur backup JSON: missing delegations list.');
   }
@@ -493,7 +490,10 @@ export function parseCommitteeFromJson(raw: string): CommitteeState {
     ...parsed,
     resolutionList: { ...fallback.resolutionList, ...parsed.resolutionList },
     amendmentList: { ...fallback.amendmentList, ...parsed.amendmentList },
-    securityCouncilList: { ...fallback.securityCouncilList, ...parsed.securityCouncilList },
+    generalSpeakersList: {
+      ...fallback.generalSpeakersList,
+      ...(parsed.generalSpeakersList || parsed.securityCouncilList),
+    },
     motions: Array.isArray(parsed.motions) ? parsed.motions : [],
     voteHistory: Array.isArray(parsed.voteHistory) ? parsed.voteHistory : [],
   };

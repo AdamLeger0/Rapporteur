@@ -1,0 +1,98 @@
+/* ==========================================================================
+   Rapporteur Design Tokens — UN Style Guide Fonts & Colors + Preserved Surfaces
+   ========================================================================== */
+
+:root {
+  /* Official UN Typography */
+  --font-display: 'Roboto Condensed', 'Roboto', Arial, Helvetica, sans-serif;
+  --font-sans: 'Roboto', Arial, Helvetica, sans-serif;
+  --font-mono: 'Roboto Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  /* Preserved Light Surfaces (Warm Archival White) */
+  --surface-canvas: oklch(97.2% 0.008 85);
+  --surface-elevated: oklch(99.2% 0.004 85);
+  --surface-subtle: oklch(94.6% 0.011 85);
+  --surface-hover: oklch(92.4% 0.013 85);
+
+  /* Ink Hierarchy */
+  --ink-primary: oklch(20.5% 0.016 65);
+  --ink-secondary: oklch(40% 0.015 65);
+  --ink-muted: oklch(52% 0.014 65);
+
+  /* Architectural Borders */
+  --border-subtle: oklch(86.5% 0.012 80);
+  --border-strong: oklch(26% 0.018 65);
+
+  /* Official UN Brand Blues */
+  --accent-primary: #00689D;
+  --accent-primary-hover: #00527D;
+  --accent-on-primary: #FFFFFF;
+  --accent-signal: #009EDB;
+  --accent-signal-soft: rgba(0, 158, 219, 0.12);
+
+  /* Official UN SDG Functional Palette */
+  --tone-for: #4C9F38;
+  --tone-for-bg: rgba(76, 159, 56, 0.13);
+  --tone-for-ink: #295E1D;
+
+  --tone-against: #C5192D;
+  --tone-against-bg: rgba(197, 25, 45, 0.12);
+  --tone-against-ink: #8E1120;
+
+  --tone-to: #DDA63A;
+  --tone-to-bg: rgba(221, 166, 58, 0.18);
+  --tone-to-ink: #7A5409;
+
+  --tone-gsl: #009EDB;
+  --tone-gsl-bg: rgba(0, 158, 219, 0.12);
+  --tone-gsl-ink: #005B88;
+
+  /* Crisp Radii */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+
+  /* Body Tracking */
+  --body-tracking: 0;
+}
+
+/* ==========================================================================
+   Preserved Obsidian Dark Mode + UN Colors
+   ========================================================================== */
+[data-theme='dark'] {
+  --surface-canvas: oklch(16.5% 0.012 65);
+  --surface-elevated: oklch(20.5% 0.013 65);
+  --surface-subtle: oklch(24.5% 0.014 65);
+  --surface-hover: oklch(28.5% 0.015 65);
+
+  --ink-primary: oklch(92.5% 0.01 85);
+  --ink-secondary: oklch(78% 0.012 85);
+  --ink-muted: oklch(64% 0.012 80);
+
+  --border-subtle: oklch(31% 0.014 65);
+  --border-strong: oklch(80% 0.012 85);
+
+  --accent-primary: #009EDB;
+  --accent-primary-hover: #29B6F6;
+  --accent-on-primary: #0A141D;
+  --accent-signal: #29B6F6;
+  --accent-signal-soft: rgba(0, 158, 219, 0.22);
+
+  --tone-for: #62BC4C;
+  --tone-for-bg: rgba(76, 159, 56, 0.22);
+  --tone-for-ink: #A8E69A;
+
+  --tone-against: #E5485B;
+  --tone-against-bg: rgba(229, 36, 59, 0.22);
+  --tone-against-ink: #FFB3BC;
+
+  --tone-to: #EAB854;
+  --tone-to-bg: rgba(221, 166, 58, 0.22);
+  --tone-to-ink: #FFE2A3;
+
+  --tone-gsl: #29B6F6;
+  --tone-gsl-bg: rgba(0, 158, 219, 0.22);
+  --tone-gsl-ink: #A6E0FA;
+
+  --body-tracking: 0.005em;
+}

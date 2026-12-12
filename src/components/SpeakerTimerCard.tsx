@@ -16,6 +16,12 @@ interface SpeakerTimerCardProps {
   onCallNext?: () => void;
   hasNext?: boolean;
   emptyHint?: string;
+  onTimerSync?: (info: {
+    speakerName: string | null;
+    remainingSeconds: number;
+    durationSeconds: number;
+    running: boolean;
+  }) => void;
 }
 
 export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
@@ -30,6 +36,7 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
   onCallNext,
   hasNext = false,
   emptyHint = 'Select a delegation from the list below or click "Call Next" to give them the floor.',
+  onTimerSync,
 }) => {
   const [remaining, setRemaining] = useState(durationSeconds);
   const [running, setRunning] = useState(false);
@@ -37,7 +44,6 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
   const warningPlayedRef = useRef(false);
   const chimePlayedRef = useRef(false);
 
-  // Reset timer when speaker changes or duration changes while paused
   useEffect(() => {
     if (prevSpeakerRef.current !== speakerName) {
       prevSpeakerRef.current = speakerName;
@@ -79,49 +85,48 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
     return () => window.clearInterval(id);
   }, [running, soundEnabled, durationSeconds]);
 
+  useEffect(() => {
+    onTimerSync?.({
+      speakerName,
+      remainingSeconds: remaining,
+      durationSeconds,
+      running,
+    });
+  }, [speakerName, remaining, durationSeconds, running, onTimerSync]);
+
   const progressPct =
     durationSeconds > 0 ? Math.max(0, Math.min(100, (remaining / durationSeconds) * 100)) : 0;
   const isWarning = remaining > 0 && remaining <= 10 && durationSeconds > 10;
   const isExpired = remaining === 0 && durationSeconds > 0;
 
-  const stanceBadge =
+  const stanceTag =
     stance === 'for' ? (
-      <span className="slds-badge slds-badge--success">FOR</span>
+      <span className="tag tag--for">FOR</span>
     ) : stance === 'against' ? (
-      <span className="slds-badge slds-badge--error">AGAINST</span>
+      <span className="tag tag--against">AGAINST</span>
     ) : stance === 'to' ? (
-      <span className="slds-badge slds-badge--warning">TO</span>
+      <span className="tag tag--to">TO</span>
     ) : (
-      <span className="slds-badge slds-badge--gold">GSL</span>
+      <span className="tag tag--gsl">GSL</span>
     );
 
   return (
     <div
-      className={`timer-card ${isExpired ? 'is-expired' : isWarning ? 'is-warning' : ''}`}
+      className={`timer-panel ${isExpired ? 'is-expired' : isWarning ? 'is-warning' : ''}`}
       aria-live="polite"
     >
       <div style={{ flex: '1 1 260px', minWidth: 0 }}>
         <div className="flex-row flex-wrap" style={{ marginBottom: '0.25rem' }}>
-          <span
-            style={{
-              fontSize: '0.72rem',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              color: 'var(--slds-g-color-on-surface-3)',
-            }}
-          >
-            Current Floor Speaker
-          </span>
-          {speakerName && stanceBadge}
+          <span className="ledger-label">Current Floor Speaker</span>
+          {speakerName && stanceTag}
         </div>
 
         {speakerName ? (
-          <div style={{ fontSize: '1.35rem', fontWeight: 700, lineHeight: 1.25 }}>
+          <div style={{ fontFamily: 'var(--font-display)', fontSize: '1.5rem', fontWeight: 700, lineHeight: 1.2 }}>
             {speakerName}
           </div>
         ) : (
-          <div className="text-muted" style={{ fontSize: '0.95rem' }}>
+          <div className="text-muted" style={{ fontSize: '0.92rem' }}>
             {emptyHint}
           </div>
         )}
@@ -153,9 +158,9 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
 
       <div style={{ flex: '0 1 220px', minWidth: '170px' }}>
         <div className="timer-digits">{formatTime(remaining)}</div>
-        <div className="timer-progress-track">
+        <div className="progress-track">
           <div
-            className={`timer-progress-fill ${
+            className={`progress-fill ${
               isExpired ? 'is-expired' : isWarning ? 'is-warning' : ''
             }`}
             style={{ width: `${progressPct}%` }}
@@ -166,7 +171,7 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
       <div className="flex-row flex-wrap">
         <button
           type="button"
-          className="slds-pill-btn slds-pill-btn--brand"
+          className="btn btn--primary"
           disabled={!speakerName || durationSeconds <= 0}
           onClick={() => {
             if (remaining === 0) setRemaining(durationSeconds);
@@ -179,7 +184,7 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
 
         <button
           type="button"
-          className="slds-pill-btn"
+          className="btn"
           disabled={!speakerName}
           onClick={() => {
             setRunning(false);
@@ -194,7 +199,7 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
 
         <button
           type="button"
-          className="slds-pill-btn slds-pill-btn--sm"
+          className="btn btn--sm"
           disabled={!speakerName}
           onClick={() => setRemaining((r) => r + 10)}
           title="Add 10 seconds"
@@ -205,7 +210,7 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
         {speakerName && (
           <button
             type="button"
-            className="slds-pill-btn slds-pill-btn--success"
+            className="btn btn--for"
             onClick={() => {
               setRunning(false);
               onFinishSpeaker();
@@ -219,7 +224,7 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
         {onCallNext && (
           <button
             type="button"
-            className="slds-pill-btn"
+            className="btn"
             disabled={!hasNext}
             onClick={() => {
               setRunning(false);

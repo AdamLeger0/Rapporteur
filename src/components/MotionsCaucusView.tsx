@@ -9,7 +9,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { Delegation, MotionItem, MotionType } from '../types/mun';
+import { Delegation, LiveCaucusTimerState, MotionItem, MotionType } from '../types/mun';
 import { formatTime, sortMotionsByDisruptiveness } from '../utils/calculations';
 import { playTimerChime } from '../utils/sound';
 
@@ -21,6 +21,7 @@ interface MotionsCaucusViewProps {
   onSetMotionStatus: (id: string, status: 'pending' | 'passed' | 'failed') => void;
   onRemoveMotion: (id: string) => void;
   onClearMotions: () => void;
+  onCaucusSync?: (caucus: LiveCaucusTimerState | null) => void;
 }
 
 const MOTION_TYPE_LABELS: Record<MotionType, string> = {
@@ -41,6 +42,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
   onSetMotionStatus,
   onRemoveMotion,
   onClearMotions,
+  onCaucusSync,
 }) => {
   const [type, setType] = useState<MotionType>('moderated_caucus');
   const [proposer, setProposer] = useState('');
@@ -48,7 +50,6 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
   const [totalMins, setTotalMins] = useState(10);
   const [speakingSecs, setSpeakingSecs] = useState(60);
 
-  // Active caucus timer state
   const [activeCaucus, setActiveCaucus] = useState<MotionItem | null>(null);
   const [caucusRemaining, setCaucusRemaining] = useState(0);
   const [caucusRunning, setCaucusRunning] = useState(false);
@@ -97,6 +98,29 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
     return () => window.clearInterval(id);
   }, [speakerRunning, soundEnabled]);
 
+  useEffect(() => {
+    if (!activeCaucus || (activeCaucus.type !== 'moderated_caucus' && activeCaucus.type !== 'unmoderated_caucus')) {
+      onCaucusSync?.(null);
+      return;
+    }
+    onCaucusSync?.({
+      topic: activeCaucus.topic,
+      type: activeCaucus.type,
+      proposer: activeCaucus.proposer,
+      caucusRemaining,
+      caucusRunning,
+      speakerRemaining,
+      speakerRunning,
+    });
+  }, [
+    activeCaucus,
+    caucusRemaining,
+    caucusRunning,
+    speakerRemaining,
+    speakerRunning,
+    onCaucusSync,
+  ]);
+
   const isCaucusType = type === 'moderated_caucus' || type === 'unmoderated_caucus';
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -126,32 +150,30 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      {/* Active Caucus Timer Banner */}
       {activeCaucus && (
-        <div
-          className="timer-card"
-          style={{ borderColor: 'var(--slds-g-color-border-accent)' }}
-        >
+        <div className="timer-panel" style={{ borderLeftColor: 'var(--accent-signal)' }}>
           <div style={{ flex: '1 1 240px' }}>
             <div className="flex-row" style={{ marginBottom: '0.25rem' }}>
-              <span className="slds-badge slds-badge--info">
+              <span className="tag tag--gsl">
                 Active {MOTION_TYPE_LABELS[activeCaucus.type]}
               </span>
               <span className="text-muted" style={{ fontSize: '0.78rem' }}>
                 Proposed by {activeCaucus.proposer}
               </span>
             </div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{activeCaucus.topic}</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontSize: '1.35rem', fontWeight: 600 }}>
+              {activeCaucus.topic}
+            </div>
           </div>
 
           <div className="flex-row flex-wrap" style={{ gap: '1.5rem' }}>
             <div>
-              <div className="highlight-label">Total Caucus Time</div>
+              <div className="ledger-label">Total Caucus Time</div>
               <div className="timer-digits">{formatTime(caucusRemaining)}</div>
               <div className="flex-row" style={{ marginTop: '0.35rem' }}>
                 <button
                   type="button"
-                  className="slds-pill-btn slds-pill-btn--brand slds-pill-btn--xs"
+                  className="btn btn--primary btn--xs"
                   onClick={() => setCaucusRunning((r) => !r)}
                 >
                   {caucusRunning ? <Pause size={12} /> : <Play size={12} />}
@@ -159,7 +181,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  className="slds-pill-btn slds-pill-btn--xs"
+                  className="btn btn--xs"
                   onClick={() => {
                     setCaucusRunning(false);
                     setCaucusRemaining(activeCaucus.totalSeconds ?? 600);
@@ -172,12 +194,12 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
 
             {activeCaucus.type === 'moderated_caucus' && (
               <div>
-                <div className="highlight-label">Speaker Time</div>
+                <div className="ledger-label">Speaker Time</div>
                 <div className="timer-digits">{formatTime(speakerRemaining)}</div>
                 <div className="flex-row" style={{ marginTop: '0.35rem' }}>
                   <button
                     type="button"
-                    className="slds-pill-btn slds-pill-btn--brand slds-pill-btn--xs"
+                    className="btn btn--primary btn--xs"
                     onClick={() => setSpeakerRunning((r) => !r)}
                   >
                     {speakerRunning ? <Pause size={12} /> : <Play size={12} />}
@@ -185,7 +207,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    className="slds-pill-btn slds-pill-btn--xs"
+                    className="btn btn--xs"
                     onClick={() => {
                       setSpeakerRunning(false);
                       setSpeakerRemaining(activeCaucus.speakingSeconds ?? 60);
@@ -199,7 +221,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
 
             <button
               type="button"
-              className="slds-pill-btn slds-pill-btn--sm"
+              className="btn btn--sm"
               onClick={() => {
                 setCaucusRunning(false);
                 setSpeakerRunning(false);
@@ -212,17 +234,16 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
         </div>
       )}
 
-      <div className="roll-call-grid">
-        {/* Motions Queue */}
-        <div className="cosmos-card">
-          <div className="cosmos-card__header">
-            <h2 className="cosmos-card__title">
+      <div className="workspace-grid">
+        <div className="panel">
+          <div className="panel__header">
+            <h2 className="panel__title">
               Motions Queue (Ordered by Disruptiveness)
-              <span className="slds-badge slds-badge--neutral">{sortedMotions.length}</span>
+              <span className="tag tag--neutral tabular-nums">{sortedMotions.length}</span>
             </h2>
             <button
               type="button"
-              className="slds-pill-btn slds-pill-btn--xs"
+              className="btn btn--xs"
               disabled={sortedMotions.length === 0}
               onClick={onClearMotions}
             >
@@ -230,7 +251,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
             </button>
           </div>
 
-          <div className="cosmos-card__body" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+          <div className="panel__body" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
             {sortedMotions.length === 0 ? (
               <div className="text-muted" style={{ textAlign: 'center', padding: '2.25rem 1rem' }}>
                 No motions on the floor. Use the form on the right to introduce a motion or caucus.
@@ -239,7 +260,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
               sortedMotions.map((m, idx) => (
                 <div
                   key={m.id}
-                  className="speaker-item"
+                  className="queue-row"
                   style={{ padding: '0.75rem 0.9rem', alignItems: 'center', flexWrap: 'wrap' }}
                 >
                   <div style={{ flex: '1 1 260px', minWidth: 0 }}>
@@ -247,16 +268,14 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
                       <span className="text-muted tabular-nums" style={{ fontWeight: 700 }}>
                         #{idx + 1}
                       </span>
-                      <span className="slds-badge slds-badge--info">
-                        {MOTION_TYPE_LABELS[m.type]}
-                      </span>
+                      <span className="tag tag--gsl">{MOTION_TYPE_LABELS[m.type]}</span>
                       <span
-                        className={`slds-badge ${
+                        className={`tag ${
                           m.status === 'passed'
-                            ? 'slds-badge--success'
+                            ? 'tag--for'
                             : m.status === 'failed'
-                              ? 'slds-badge--error'
-                              : 'slds-badge--neutral'
+                              ? 'tag--against'
+                              : 'tag--neutral'
                         }`}
                       >
                         {m.status}
@@ -273,7 +292,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
                   <div className="flex-row">
                     <button
                       type="button"
-                      className="slds-pill-btn slds-pill-btn--success slds-pill-btn--xs"
+                      className="btn btn--for btn--xs"
                       onClick={() => handlePassMotion(m)}
                     >
                       <CheckCircle2 size={13} />
@@ -281,7 +300,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
                     </button>
                     <button
                       type="button"
-                      className="slds-pill-btn slds-pill-btn--danger slds-pill-btn--xs"
+                      className="btn btn--against btn--xs"
                       onClick={() => onSetMotionStatus(m.id, 'failed')}
                     >
                       <XCircle size={13} />
@@ -302,17 +321,16 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
           </div>
         </div>
 
-        {/* Propose Motion Form */}
-        <aside className="cosmos-card">
-          <div className="cosmos-card__header">
-            <h3 className="cosmos-card__title">
+        <aside className="panel">
+          <div className="panel__header">
+            <h3 className="panel__title">
               <Clock size={15} />
               <span>Propose Motion</span>
             </h3>
           </div>
           <form
             onSubmit={handleSubmit}
-            className="cosmos-card__body"
+            className="panel__body"
             style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
           >
             <div>
@@ -320,7 +338,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
                 Motion Type
               </label>
               <select
-                className="slds-select"
+                className="field-select"
                 style={{ width: '100%' }}
                 value={type}
                 onChange={(e) => setType(e.target.value as MotionType)}
@@ -340,7 +358,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
               <input
                 type="text"
                 list="motions-delegations-list"
-                className="slds-input"
+                className="field-input"
                 style={{ width: '100%' }}
                 placeholder="e.g. Germany"
                 value={proposer}
@@ -359,7 +377,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
               </label>
               <input
                 type="text"
-                className="slds-input"
+                className="field-input"
                 style={{ width: '100%' }}
                 placeholder="e.g. Humanitarian Corridors"
                 value={topic}
@@ -377,7 +395,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
                     type="number"
                     min={1}
                     max={60}
-                    className="slds-input"
+                    className="field-input"
                     style={{ width: '100%' }}
                     value={totalMins}
                     onChange={(e) => setTotalMins(Math.max(1, Number(e.target.value) || 1))}
@@ -393,7 +411,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
                       min={10}
                       max={300}
                       step={5}
-                      className="slds-input"
+                      className="field-input"
                       style={{ width: '100%' }}
                       value={speakingSecs}
                       onChange={(e) => setSpeakingSecs(Math.max(5, Number(e.target.value) || 30))}
@@ -403,7 +421,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
               </div>
             )}
 
-            <button type="submit" className="slds-pill-btn slds-pill-btn--brand">
+            <button type="submit" className="btn btn--primary">
               <Plus size={15} />
               <span>Add Motion to Floor</span>
             </button>

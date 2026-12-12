@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Upload, X } from 'lucide-react';
-import { CommitteeState } from '../types/mun';
+import { COMMITTEE_PRESETS } from '../data/presets';
+import { CommitteeState, PresetId } from '../types/mun';
 import {
   exportCommitteeToExcel,
   exportCommitteeToJson,
@@ -16,7 +17,7 @@ interface CommitteeSettingsModalProps {
   onSetEnforcePV: (val: boolean) => void;
   onSetEnableP5: (val: boolean) => void;
   onBulkSetDelegations: (raw: string) => void;
-  onLoadPreset: (preset: 'wumun261' | 'sc15' | 'empty') => void;
+  onLoadPreset: (preset: PresetId) => void;
   onReplaceState: (next: CommitteeState) => void;
 }
 
@@ -87,21 +88,20 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Committee Settings">
       <div className="modal-panel">
-        <div className="cosmos-card__header">
-          <h2 className="cosmos-card__title">Committee Settings, Presets &amp; Excel I/O</h2>
+        <div className="panel__header">
+          <h2 className="panel__title">Committee Settings, Presets &amp; Excel I/O</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close settings">
             <X size={16} />
           </button>
         </div>
 
-        <div className="cosmos-card__body" style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+        <div className="panel__body" style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
           {statusMessage && (
-            <div className="slds-badge slds-badge--info" style={{ padding: '0.5rem 0.75rem', textTransform: 'none' }}>
+            <div className="tag tag--gsl" style={{ padding: '0.5rem 0.75rem', textTransform: 'none' }}>
               {statusMessage}
             </div>
           )}
 
-          {/* Committee Info */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
             <div>
               <label style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}>
@@ -109,7 +109,7 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
               </label>
               <input
                 type="text"
-                className="slds-input"
+                className="field-input"
                 style={{ width: '100%' }}
                 value={nameDraft}
                 onChange={(e) => setNameDraft(e.target.value)}
@@ -121,7 +121,7 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
               </label>
               <input
                 type="text"
-                className="slds-input"
+                className="field-input"
                 style={{ width: '100%' }}
                 value={sessionDraft}
                 onChange={(e) => setSessionDraft(e.target.value)}
@@ -132,7 +132,7 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
           <div className="flex-row">
             <button
               type="button"
-              className="slds-pill-btn slds-pill-btn--brand slds-pill-btn--sm"
+              className="btn btn--primary btn--sm"
               onClick={() => {
                 onUpdateInfo(nameDraft, sessionDraft);
                 setStatusMessage('Committee title updated.');
@@ -142,13 +142,12 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
             </button>
           </div>
 
-          {/* Procedural Rules */}
           <div
             style={{
               padding: '0.8rem',
-              borderRadius: 'var(--slds-g-radius-border-2)',
-              backgroundColor: 'var(--slds-g-color-surface-container-2)',
-              border: '1px solid var(--slds-g-color-border-1)',
+              borderRadius: 'var(--radius-sm)',
+              backgroundColor: 'var(--surface-subtle)',
+              border: '1px solid var(--border-subtle)',
               display: 'flex',
               flexDirection: 'column',
               gap: '0.6rem',
@@ -172,7 +171,7 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
               <span>
                 <strong>Enable P5 Veto Tracking</strong>
                 <span className="text-muted" style={{ display: 'block', fontSize: '0.78rem' }}>
-                  Displays P5 badges in Roll Call and flags vetoes when a P5 member votes Against.
+                  Displays P5 tags in Roll Call and flags vetoes when a P5 member votes Against.
                 </span>
               </span>
               <input
@@ -183,7 +182,6 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
             </label>
           </div>
 
-          {/* Excel & JSON Import / Export */}
           <div>
             <div style={{ fontWeight: 700, marginBottom: '0.45rem' }}>
               Excel Workbook (.xlsx / .csv) &amp; JSON Backup
@@ -191,7 +189,7 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
             <div className="flex-row flex-wrap">
               <button
                 type="button"
-                className="slds-pill-btn slds-pill-btn--sm"
+                className="btn btn--sm"
                 onClick={() => excelInputRef.current?.click()}
               >
                 <Upload size={14} />
@@ -199,15 +197,15 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
               </button>
               <button
                 type="button"
-                className="slds-pill-btn slds-pill-btn--sm"
+                className="btn btn--sm"
                 onClick={() => exportCommitteeToExcel(state)}
               >
                 <FileSpreadsheet size={14} />
-                <span>Export WUMUN .xlsx</span>
+                <span>Export .xlsx</span>
               </button>
               <button
                 type="button"
-                className="slds-pill-btn slds-pill-btn--sm"
+                className="btn btn--sm"
                 onClick={() => exportCommitteeToJson(state)}
               >
                 <Download size={14} />
@@ -215,7 +213,7 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
               </button>
               <button
                 type="button"
-                className="slds-pill-btn slds-pill-btn--sm"
+                className="btn btn--sm"
                 onClick={() => jsonInputRef.current?.click()}
               >
                 <Upload size={14} />
@@ -238,13 +236,12 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
             </div>
           </div>
 
-          {/* Bulk Roster Paste */}
           <div>
             <label style={{ display: 'block', fontWeight: 700, marginBottom: '0.3rem' }}>
               Bulk Edit Delegation Roster (one Member State per line)
             </label>
             <textarea
-              className="slds-textarea"
+              className="field-textarea"
               rows={5}
               style={{ width: '100%' }}
               value={rosterDraft}
@@ -253,7 +250,7 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
             <div className="flex-row" style={{ marginTop: '0.45rem' }}>
               <button
                 type="button"
-                className="slds-pill-btn slds-pill-btn--sm"
+                className="btn btn--sm"
                 onClick={() => {
                   onBulkSetDelegations(rosterDraft);
                   setStatusMessage('Roster updated from text list.');
@@ -264,39 +261,31 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
             </div>
           </div>
 
-          {/* Presets */}
           <div>
             <div style={{ fontWeight: 700, marginBottom: '0.45rem' }}>Load Committee Preset</div>
             <div className="flex-row flex-wrap">
+              {COMMITTEE_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="btn btn--sm"
+                  onClick={() => {
+                    onLoadPreset(preset.id);
+                    setStatusMessage(`Loaded ${preset.label} preset.`);
+                  }}
+                >
+                  {preset.label}
+                </button>
+              ))}
               <button
                 type="button"
-                className="slds-pill-btn slds-pill-btn--sm"
+                className="btn btn--against btn--sm"
                 onClick={() => {
-                  onLoadPreset('wumun261');
-                  setStatusMessage('Loaded WUMUN Session 261 preset.');
+                  onLoadPreset('blank');
+                  setStatusMessage('Reset to Blank Committee.');
                 }}
               >
-                WUMUN Session 261 (Default)
-              </button>
-              <button
-                type="button"
-                className="slds-pill-btn slds-pill-btn--sm"
-                onClick={() => {
-                  onLoadPreset('sc15');
-                  setStatusMessage('Loaded UN Security Council (15 Members) preset.');
-                }}
-              >
-                UN Security Council (15 Members)
-              </button>
-              <button
-                type="button"
-                className="slds-pill-btn slds-pill-btn--danger slds-pill-btn--sm"
-                onClick={() => {
-                  onLoadPreset('empty');
-                  setStatusMessage('Cleared committee to empty state.');
-                }}
-              >
-                Clear / Empty Committee
+                Blank Committee
               </button>
             </div>
           </div>

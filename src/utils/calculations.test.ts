@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { createWumun261Preset } from '../data/presets';
+import {
+  createBlankCommitteePreset,
+  createGeneralAssemblyPreset,
+  createLegalCommitteePreset,
+  createSecurityCouncilPreset,
+  createSocialHumanitarianPreset,
+  DEFAULT_PROJECTOR_CONFIG,
+} from '../data/presets';
+import {
+  resolveProjectedScene,
+  selectPreferredProjectorScreen,
+} from './secondScreen';
 import {
   calculateSimpleMajority,
   calculateTwoThirds,
@@ -11,21 +22,50 @@ import {
 } from './calculations';
 import { Delegation, MotionItem } from '../types/mun';
 
-describe('WUMUN Quorum & Majority Calculations', () => {
-  it('matches the exact WUMUN Session 261 workbook totals (11 present -> Majority 6, 2/3rd 8)', () => {
-    const preset = createWumun261Preset();
-    const attendance = countAttendance(preset.delegations);
+describe('Committee Presets & Blank Committee Default', () => {
+  it('starts with a completely blank committee by default', () => {
+    const blank = createBlankCommitteePreset();
+    const attendance = countAttendance(blank.delegations);
 
-    expect(attendance.presentOnly).toBe(6);
-    expect(attendance.presentAndVoting).toBe(5);
-    expect(attendance.absent).toBe(10);
-    expect(attendance.totalPresent).toBe(11);
-
-    expect(calculateSimpleMajority(attendance.totalPresent)).toBe(6);
-    expect(calculateTwoThirds(attendance.totalPresent)).toBe(8);
+    expect(blank.committeeName).toBe('Untitled Committee');
+    expect(blank.delegations).toHaveLength(0);
+    expect(attendance.totalPresent).toBe(0);
+    expect(calculateSimpleMajority(attendance.totalPresent)).toBe(0);
+    expect(calculateTwoThirds(attendance.totalPresent)).toBe(0);
+    expect(blank.enableP5Veto).toBe(false);
   });
 
-  it('handles 0, 1, even, odd, and multiples-of-3 counts accurately', () => {
+  it('provides the four configured committee presets (GA, SOCHUM, Legal, Security Council)', () => {
+    const ga = createGeneralAssemblyPreset();
+    const sochum = createSocialHumanitarianPreset();
+    const legal = createLegalCommitteePreset();
+    const sc = createSecurityCouncilPreset();
+
+    expect(ga.committeeName).toBe('General Assembly');
+    expect(ga.delegations.length).toBe(30);
+    expect(ga.enableP5Veto).toBe(false);
+
+    expect(sochum.committeeName).toBe('Social Humanitarian');
+    expect(sochum.delegations.length).toBe(24);
+    expect(sochum.enableP5Veto).toBe(false);
+
+    expect(legal.committeeName).toBe('Legal Committee');
+    expect(legal.delegations.length).toBe(24);
+    expect(legal.enableP5Veto).toBe(false);
+
+    expect(sc.committeeName).toBe('Security Council');
+    expect(sc.delegations).toHaveLength(15);
+    expect(sc.delegations.filter((d) => d.isP5)).toHaveLength(5);
+    expect(sc.enableP5Veto).toBe(true);
+    expect(sc.generalSpeakersList.speakerTimeSeconds).toBe(30);
+  });
+});
+
+describe('WUMUN Quorum & Majority Calculations', () => {
+  it('matches the WUMUN workbook formula (11 present -> Majority 6, 2/3rd 8) and edge cases', () => {
+    expect(calculateSimpleMajority(11)).toBe(6);
+    expect(calculateTwoThirds(11)).toBe(8);
+
     expect(calculateSimpleMajority(0)).toBe(0);
     expect(calculateTwoThirds(0)).toBe(0);
 
@@ -64,7 +104,7 @@ describe('Vote Tallying, Rights of Explanation, IQ, and P5 Veto', () => {
     { id: '5', name: 'Sierra Leone', attendance: 'present', vote: 'abstain' },
     { id: '6', name: 'Turkiye', attendance: 'present', vote: 'abstain_with_rights' },
     { id: '7', name: 'Yemen', attendance: 'present', vote: 'for' },
-    { id: '8', name: 'Costa Rica', attendance: 'absent', vote: 'for' }, // Absent must be ignored
+    { id: '8', name: 'Costa Rica', attendance: 'absent', vote: 'for' },
   ];
 
   it('counts For + For With Rights, Against + Against With Rights, Abstain + Abstain With Rights and ignores Absent', () => {
@@ -81,22 +121,15 @@ describe('Vote Tallying, Rights of Explanation, IQ, and P5 Veto', () => {
   });
 
   it('switches threshold between simple majority and 2/3rds when Important Question is toggled', () => {
-    const fourFor: Delegation[] = [
+    const sevenPresentFourFor: Delegation[] = [
       { id: '1', name: 'A', attendance: 'present', vote: 'for' },
       { id: '2', name: 'B', attendance: 'present', vote: 'for' },
       { id: '3', name: 'C', attendance: 'present', vote: 'for' },
       { id: '4', name: 'D', attendance: 'present', vote: 'for' },
       { id: '5', name: 'E', attendance: 'present', vote: 'against' },
       { id: '6', name: 'F', attendance: 'present', vote: 'against' },
-    ];
-    // 6 present: simple majority = 4 (passed), 2/3rds = 4 (passed)
-    expect(calculateVoteTallies(fourFor, false, false).outcome).toBe('passed');
-
-    const sevenPresentFourFor: Delegation[] = [
-      ...fourFor,
       { id: '7', name: 'G', attendance: 'present', vote: 'abstain' },
     ];
-    // 7 present: simple majority = 4 (passed), 2/3rds = 5 (failed)
     expect(calculateVoteTallies(sevenPresentFourFor, false, false).outcome).toBe('passed');
     expect(calculateVoteTallies(sevenPresentFourFor, true, false).outcome).toBe('failed');
   });
@@ -164,5 +197,30 @@ describe('Time Utilities and Motion Disruptiveness Sorting', () => {
 
     const sorted = sortMotionsByDisruptiveness(motions);
     expect(sorted.map((m) => m.id)).toEqual(['m2', 'm3', 'm1']);
+  });
+});
+
+describe('Second-Screen Targeting & Projector Scene Resolution', () => {
+  it('prefers non-primary screen when selecting a second display', () => {
+    const screens = [
+      { label: 'Built-in Retina', isPrimary: true, availLeft: 0 },
+      { label: 'HDMI Projector', isPrimary: false, availLeft: 1920 },
+    ];
+    expect(selectPreferredProjectorScreen(screens)?.label).toBe('HDMI Projector');
+    expect(selectPreferredProjectorScreen([screens[0]])).toBeNull();
+    expect(selectPreferredProjectorScreen([])).toBeNull();
+  });
+
+  it('resolves follow scene to the active tab and preserves explicit scene overrides', () => {
+    expect(resolveProjectedScene('follow', 'roll-call')).toBe('roll-call');
+    expect(resolveProjectedScene('follow', 'resolution-speakers')).toBe('resolution-speakers');
+    expect(resolveProjectedScene('follow', 'amendment-speakers')).toBe('amendment-speakers');
+    expect(resolveProjectedScene('follow', 'general-speakers')).toBe('general-speakers');
+    expect(resolveProjectedScene('follow', 'motions')).toBe('motions-caucus');
+
+    expect(resolveProjectedScene('voting-tally', 'general-speakers')).toBe('voting-tally');
+    expect(resolveProjectedScene('announcement', 'roll-call')).toBe('announcement');
+    expect(DEFAULT_PROJECTOR_CONFIG.scene).toBe('follow');
+    expect(DEFAULT_PROJECTOR_CONFIG.showIndividualVotes).toBe(false);
   });
 });
