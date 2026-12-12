@@ -1,49 +1,19 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Rapporteur - MUN Committee Console
+chcp 65001 >nul
+mode con: cols=120 lines=38 2>nul
+title Rapporteur DOS - MUN Committee Console
 
-if not exist "dist\index.html" (
-    where npm >nul 2>&1
-    if %errorlevel%==0 (
-        if not exist "node_modules" (
-            echo First-time setup: installing dependencies...
-            call npm install
-        )
-        echo Building Rapporteur...
-        call npm run build
+if not exist "dist-exe\Rapporteur-DOS.exe" (
+    echo Building Rapporteur-DOS.exe...
+    powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\build-dos.ps1"
+    if %errorlevel% neq 0 (
+        echo Failed to build Rapporteur-DOS.exe.
+        pause
+        exit /b 1
     )
 )
 
-where node >nul 2>&1
-if %errorlevel%==0 (
-    if exist "dist\index.html" (
-        node "scripts\serve.mjs"
-        goto :end
-    )
-    if exist "dist-portable\index.html" (
-        node "scripts\serve.mjs"
-        goto :end
-    )
-)
-
-if exist "dist-exe\Rapporteur.exe" (
-    "dist-exe\Rapporteur.exe"
-    goto :end
-)
-
-if exist "dist\index.html" (
-    powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\serve.ps1"
-    goto :end
-)
-
-if exist "dist-portable\index.html" (
-    powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\serve.ps1"
-    goto :end
-)
-
-echo Could not find a built copy of Rapporteur or Node.js.
-pause
-
-:end
+"dist-exe\Rapporteur-DOS.exe" %*
 endlocal

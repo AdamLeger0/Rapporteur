@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "build:portable": "vite build --config vite.portable.config.ts",
     "build:exe": "npm run build:portable && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-exe.ps1",
+    "build:dos": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-dos.ps1",
     "preview": "vite preview --host",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
