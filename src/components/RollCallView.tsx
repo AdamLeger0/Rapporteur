@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  ClipboardCheck,
   History,
   Play,
   Plus,
@@ -8,11 +9,15 @@ import {
   Search,
   ShieldAlert,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { COMMITTEE_PRESETS } from '../data/presets';
+import { UN_MEMBER_STATES } from '../data/unMemberStates';
 import { AttendanceStatus, CommitteeState, PresetId, VoteChoice } from '../types/mun';
 import { calculateVoteTallies } from '../utils/calculations';
+import { DelegationCombobox } from './DelegationCombobox';
+import { MemberStateImportModal } from './MemberStateImportModal';
 
 interface RollCallViewProps {
   state: CommitteeState;
@@ -21,6 +26,7 @@ interface RollCallViewProps {
   onSetVote: (id: string, vote: VoteChoice) => void;
   onToggleP5: (id: string) => void;
   onAddDelegation: (name: string) => void;
+  onAddDelegationsBatch: (names: string[]) => void;
   onRemoveDelegation: (id: string) => void;
   onResetVotes: () => void;
   onRecordVote: (title: string) => void;
@@ -46,6 +52,7 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
   onSetVote,
   onToggleP5,
   onAddDelegation,
+  onAddDelegationsBatch,
   onRemoveDelegation,
   onResetVotes,
   onRecordVote,
@@ -58,6 +65,8 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
   const [newDelName, setNewDelName] = useState('');
   const [voteTitle, setVoteTitle] = useState('');
   const [guidedIndex, setGuidedIndex] = useState<number | null>(null);
+  const [guidedAttendanceIdx, setGuidedAttendanceIdx] = useState<number | null>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
 
   const tally = useMemo(
     () => calculateVoteTallies(state.delegations, state.importantQuestion, state.enableP5Veto),
@@ -88,6 +97,53 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
       setGuidedIndex(null);
     }
   }, [guidedIndex, guidedQueue.length]);
+
+  const activeGuidedAttendanceDel =
+    guidedAttendanceIdx !== null && state.delegations.length > 0
+      ? state.delegations[Math.min(guidedAttendanceIdx, state.delegations.length - 1)]
+      : null;
+
+  useEffect(() => {
+    if (guidedAttendanceIdx !== null && state.delegations.length === 0) {
+      setGuidedAttendanceIdx(null);
+    }
+  }, [guidedAttendanceIdx, state.delegations.length]);
+
+  useEffect(() => {
+    if (guidedAttendanceIdx === null || !activeGuidedAttendanceDel) return;
+    const handleAttendanceKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      const key = e.key.toLowerCase();
+
+      const advance = (status: AttendanceStatus) => {
+        onSetAttendance(activeGuidedAttendanceDel.id, status);
+        if (guidedAttendanceIdx + 1 >= state.delegations.length) {
+          setGuidedAttendanceIdx(null);
+        } else {
+          setGuidedAttendanceIdx(guidedAttendanceIdx + 1);
+        }
+      };
+
+      if (key === 'p') {
+        e.preventDefault();
+        advance('present');
+      } else if (key === 'v') {
+        e.preventDefault();
+        advance('present_and_voting');
+      } else if (key === 'x') {
+        e.preventDefault();
+        advance('absent');
+      } else if (key === 'backspace') {
+        e.preventDefault();
+        setGuidedAttendanceIdx(Math.max(0, guidedAttendanceIdx - 1));
+      } else if (key === 'escape') {
+        setGuidedAttendanceIdx(null);
+      }
+    };
+    window.addEventListener('keydown', handleAttendanceKey);
+    return () => window.removeEventListener('keydown', handleAttendanceKey);
+  }, [guidedAttendanceIdx, activeGuidedAttendanceDel, state.delegations.length, onSetAttendance]);
 
   useEffect(() => {
     if (guidedIndex === null || !activeGuidedDel) return;
@@ -145,12 +201,39 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
           <div className="flex-row flex-wrap">
             <button
               type="button"
+              className={`btn btn--sm ${guidedAttendanceIdx !== null ? 'btn--against' : ''}`}
+              disabled={state.delegations.length === 0}
+              onClick={() => {
+                setGuidedIndex(null);
+                setGuidedAttendanceIdx((v) => (v === null ? 0 : null));
+              }}
+            >
+              {guidedAttendanceIdx !== null ? <X size={14} /> : <ClipboardCheck size={14} />}
+              <span>
+                {guidedAttendanceIdx !== null ? 'Stop Attendance Roll Call' : 'Roll Call Attendance'}
+              </span>
+            </button>
+
+            <button
+              type="button"
               className={`btn btn--sm ${guidedIndex !== null ? 'btn--against' : 'btn--primary'}`}
               disabled={tally.totalPresent === 0}
-              onClick={() => setGuidedIndex((v) => (v === null ? 0 : null))}
+              onClick={() => {
+                setGuidedAttendanceIdx(null);
+                setGuidedIndex((v) => (v === null ? 0 : null));
+              }}
             >
               {guidedIndex !== null ? <X size={14} /> : <Play size={14} />}
               <span>{guidedIndex !== null ? 'Stop Guided Vote' : 'Guided Roll Call Vote'}</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn btn--sm"
+              onClick={() => setImportModalOpen(true)}
+            >
+              <Upload size={14} />
+              <span>Import States</span>
             </button>
 
             <button
@@ -171,6 +254,76 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Guided Attendance Roll Call Bar */}
+        {guidedAttendanceIdx !== null && activeGuidedAttendanceDel && (
+          <div className="guided-banner" role="region" aria-label="Guided Attendance Roll Call">
+            <div>
+              <div className="flex-row" style={{ marginBottom: '0.25rem' }}>
+                <span className="tag tag--gsl">
+                  Attendance {guidedAttendanceIdx + 1} / {state.delegations.length}
+                </span>
+                <span className="text-muted tabular-nums" style={{ fontSize: '0.78rem' }}>
+                  Current: {activeGuidedAttendanceDel.attendance.replace(/_/g, ' ').toUpperCase()}
+                </span>
+              </div>
+              <div style={{ fontFamily: 'var(--font-display)', fontSize: '1.35rem', fontWeight: 700 }}>
+                {activeGuidedAttendanceDel.name}
+              </div>
+              <div className="text-muted" style={{ fontSize: '0.76rem' }}>
+                Shortcuts: <code>P</code> Present · <code>V</code> Present &amp; Voting ·{' '}
+                <code>X</code> Absent · <code>Backspace</code> Previous · <code>Esc</code> Stop
+              </div>
+            </div>
+
+            <div className="flex-row flex-wrap">
+              <button
+                type="button"
+                className="btn btn--for btn--sm"
+                onClick={() => {
+                  onSetAttendance(activeGuidedAttendanceDel.id, 'present');
+                  setGuidedAttendanceIdx((i) =>
+                    i !== null && i + 1 < state.delegations.length ? i + 1 : null
+                  );
+                }}
+              >
+                Present (P)
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                onClick={() => {
+                  onSetAttendance(activeGuidedAttendanceDel.id, 'present_and_voting');
+                  setGuidedAttendanceIdx((i) =>
+                    i !== null && i + 1 < state.delegations.length ? i + 1 : null
+                  );
+                }}
+              >
+                Present &amp; Voting (V)
+              </button>
+              <button
+                type="button"
+                className="btn btn--sm"
+                onClick={() => {
+                  onSetAttendance(activeGuidedAttendanceDel.id, 'absent');
+                  setGuidedAttendanceIdx((i) =>
+                    i !== null && i + 1 < state.delegations.length ? i + 1 : null
+                  );
+                }}
+              >
+                Absent (X)
+              </button>
+              <button
+                type="button"
+                className="btn btn--sm"
+                disabled={guidedAttendanceIdx <= 0}
+                onClick={() => setGuidedAttendanceIdx((i) => (i !== null ? Math.max(0, i - 1) : 0))}
+              >
+                Back
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Guided Roll Call Bar */}
         {guidedIndex !== null && activeGuidedDel && (
@@ -303,13 +456,17 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
           </div>
 
           <form onSubmit={handleAdd} className="flex-row">
-            <input
-              type="text"
-              className="field-input"
-              style={{ width: '185px' }}
-              placeholder="Add delegation..."
+            <DelegationCombobox
               value={newDelName}
-              onChange={(e) => setNewDelName(e.target.value)}
+              onChange={setNewDelName}
+              onSelect={(picked) => {
+                onAddDelegation(picked);
+                setNewDelName('');
+              }}
+              candidates={UN_MEMBER_STATES}
+              placeholder="Add UN state (e.g. UK, DRC)..."
+              width="215px"
+              ariaLabel="Add Member State"
             />
             <button type="submit" className="btn btn--primary btn--sm">
               <Plus size={14} />
@@ -353,9 +510,19 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
               ))}
             </div>
 
-            <button type="button" className="btn btn--sm" onClick={onOpenSettings}>
-              Open Settings / Import .xlsx or Bulk Roster
-            </button>
+            <div className="flex-row flex-wrap">
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                onClick={() => setImportModalOpen(true)}
+              >
+                <Upload size={14} />
+                <span>Import from 193 UN Member States / File</span>
+              </button>
+              <button type="button" className="btn btn--sm" onClick={onOpenSettings}>
+                Open Settings / Excel Workbook
+              </button>
+            </div>
           </div>
         ) : (
           <div className="ledger-table-wrap">
@@ -384,7 +551,9 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
                     const isAbsent = del.attendance === 'absent';
                     const isPV = del.attendance === 'present_and_voting';
                     const abstainDisabled = isAbsent || (state.enforcePVNoAbstain && isPV);
-                    const isGuidedTarget = activeGuidedDel?.id === del.id;
+                    const isGuidedTarget =
+                      activeGuidedDel?.id === del.id ||
+                      activeGuidedAttendanceDel?.id === del.id;
 
                     return (
                       <tr
@@ -793,6 +962,12 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
           </div>
         )}
       </aside>
+      <MemberStateImportModal
+        open={importModalOpen}
+        existingDelegations={state.delegations}
+        onClose={() => setImportModalOpen(false)}
+        onImportStates={(names) => onAddDelegationsBatch(names)}
+      />
     </div>
   );
 };

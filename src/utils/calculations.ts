@@ -213,10 +213,20 @@ const MOTION_DISRUPTIVENESS_RANK: Record<MotionType, number> = {
   custom: 1,
 };
 
+export function getMotionDisruptivenessRank(motion: MotionItem): number {
+  if (
+    typeof motion.customDisruptiveness === 'number' &&
+    Number.isFinite(motion.customDisruptiveness) &&
+    motion.customDisruptiveness > 0
+  ) {
+    return motion.customDisruptiveness;
+  }
+  return MOTION_DISRUPTIVENESS_RANK[motion.type];
+}
+
 export function sortMotionsByDisruptiveness(motions: MotionItem[]): MotionItem[] {
   return [...motions].sort((a, b) => {
-    const rankDiff =
-      MOTION_DISRUPTIVENESS_RANK[b.type] - MOTION_DISRUPTIVENESS_RANK[a.type];
+    const rankDiff = getMotionDisruptivenessRank(b) - getMotionDisruptivenessRank(a);
     if (rankDiff !== 0) return rankDiff;
     const totalDiff = (b.totalSeconds ?? 0) - (a.totalSeconds ?? 0);
     if (totalDiff !== 0) return totalDiff;

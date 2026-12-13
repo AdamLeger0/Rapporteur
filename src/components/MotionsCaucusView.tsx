@@ -9,9 +9,11 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
+import { UN_MEMBER_STATES, normalizeMemberStateName } from '../data/unMemberStates';
 import { Delegation, LiveCaucusTimerState, MotionItem, MotionType } from '../types/mun';
-import { formatTime, sortMotionsByDisruptiveness } from '../utils/calculations';
+import { formatTime, getMotionDisruptivenessRank, sortMotionsByDisruptiveness } from '../utils/calculations';
 import { playTimerChime } from '../utils/sound';
+import { DelegationCombobox } from './DelegationCombobox';
 
 interface MotionsCaucusViewProps {
   motions: MotionItem[];
@@ -20,6 +22,7 @@ interface MotionsCaucusViewProps {
   onAddMotion: (motion: Omit<MotionItem, 'id' | 'status' | 'createdAt'>) => void;
   onSetMotionStatus: (id: string, status: 'pending' | 'passed' | 'failed') => void;
   onRemoveMotion: (id: string) => void;
+  onClearDecidedMotions: () => void;
   onClearMotions: () => void;
   onCaucusSync?: (caucus: LiveCaucusTimerState | null) => void;
 }
@@ -41,6 +44,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
   onAddMotion,
   onSetMotionStatus,
   onRemoveMotion,
+  onClearDecidedMotions,
   onClearMotions,
   onCaucusSync,
 }) => {
@@ -49,6 +53,7 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
   const [topic, setTopic] = useState('');
   const [totalMins, setTotalMins] = useState(10);
   const [speakingSecs, setSpeakingSecs] = useState(60);
+  const [customDisruptiveness, setCustomDisruptiveness] = useState(5);
 
   const [activeCaucus, setActiveCaucus] = useState<MotionItem | null>(null);
   const [caucusRemaining, setCaucusRemaining] = useState(0);
@@ -126,12 +131,14 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const defaultTopic = MOTION_TYPE_LABELS[type];
+    const cleanProposer = proposer.trim() ? normalizeMemberStateName(proposer) : 'Chair';
     onAddMotion({
       type,
-      proposer: proposer.trim() || 'Chair',
+      proposer: cleanProposer,
       topic: topic.trim() || defaultTopic,
       totalSeconds: isCaucusType ? Math.max(1, totalMins) * 60 : undefined,
       speakingSeconds: type === 'moderated_caucus' ? Math.max(5, speakingSecs) : undefined,
+      customDisruptiveness: type === 'custom' ? Math.max(1, Math.min(10, customDisruptiveness)) : undefined,
     });
     setTopic('');
     setProposer('');
@@ -241,14 +248,24 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
               Motions Queue (Ordered by Disruptiveness)
               <span className="tag tag--neutral tabular-nums">{sortedMotions.length}</span>
             </h2>
-            <button
-              type="button"
-              className="btn btn--xs"
-              disabled={sortedMotions.length === 0}
-              onClick={onClearMotions}
-            >
-              Clear All
-            </button>
+            <div className="flex-row">
+              <button
+                type="button"
+                className="btn btn--xs"
+                disabled={!sortedMotions.some((m) => m.status !== 'pending')}
+                onClick={onClearDecidedMotions}
+              >
+                Clear Decided
+              </button>
+              <button
+                type="button"
+                className="btn btn--xs"
+                disabled={sortedMotions.length === 0}
+                onClick={onClearMotions}
+              >
+                Clear All
+              </button>
+            </div>
           </div>
 
           <div className="panel__body" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
@@ -269,6 +286,9 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
                         #{idx + 1}
                       </span>
                       <span className="tag tag--gsl">{MOTION_TYPE_LABELS[m.type]}</span>
+                      <span className="tag tag--neutral tabular-nums">
+                        Rank {getMotionDisruptivenessRank(m)}
+                      </span>
                       <span
                         className={`tag ${
                           m.status === 'passed'
@@ -355,20 +375,14 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
               <label style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}>
                 Proposing Delegation
               </label>
-              <input
-                type="text"
-                list="motions-delegations-list"
-                className="field-input"
-                style={{ width: '100%' }}
-                placeholder="e.g. Germany"
+              <DelegationCombobox
                 value={proposer}
-                onChange={(e) => setProposer(e.target.value)}
+                onChange={setProposer}
+                candidates={presentNames.length > 0 ? presentNames : UN_MEMBER_STATES}
+                placeholder="Auto-select delegation (e.g. UK, DRC)..."
+                width="100%"
+                ariaLabel="Proposing Delegation"
               />
-              <datalist id="motions-delegations-list">
-                {presentNames.map((n) => (
-                  <option key={n} value={n} />
-                ))}
-              </datalist>
             </div>
 
             <div>
@@ -418,6 +432,32 @@ export const MotionsCaucusView: React.FC<MotionsCaucusViewProps> = ({
                     />
                   </div>
                 )}
+              </div>
+            )}
+
+            {type === 'custom' && (
+              <div>
+                <label style={{ display: 'block', fontWeight: 600, marginBottom: '0.25rem' }}>
+                  Disruptiveness Rank (1 = Lowest, 10 = Highest)
+                </label>
+                <div className="flex-row">
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    className="field-input"
+                    style={{ width: '90px' }}
+                    value={customDisruptiveness}
+                    onChange={(e) =>
+                      setCustomDisruptiveness(
+                        Math.max(1, Math.min(10, Number(e.target.value) || 1))
+                      )
+                    }
+                  />
+                  <span className="text-muted" style={{ fontSize: '0.76rem' }}>
+                    Unmod=6 · Mod=5 · Close/Vote=4 · Table=3
+                  </span>
+                </div>
               </div>
             )}
 

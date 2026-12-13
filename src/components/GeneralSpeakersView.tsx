@@ -9,12 +9,14 @@ import {
   Trash2,
 } from 'lucide-react';
 import { COMMITTEE_PRESETS } from '../data/presets';
+import { UN_MEMBER_STATES } from '../data/unMemberStates';
 import {
   Delegation,
   GeneralSpeakersListState,
   LiveSpeakerTimerState,
   PresetId,
 } from '../types/mun';
+import { DelegationCombobox } from './DelegationCombobox';
 import { SpeakerTimerCard } from './SpeakerTimerCard';
 
 interface GeneralSpeakersViewProps {
@@ -27,7 +29,8 @@ interface GeneralSpeakersViewProps {
   onRemoveSpeaker: (id: string) => void;
   onMoveSpeaker: (id: string, dir: -1 | 1) => void;
   onCallSpeaker: (id?: string) => void;
-  onFinishSpeaker: () => void;
+  onFinishSpeaker: (yieldNote?: string) => void;
+  onYieldToDelegate: (targetDelegation: string, yieldNote: string) => void;
   onChangePoisUsed: (poisUsed: number) => void;
   onClearAll: () => void;
   onToggleP5Veto: (enabled: boolean) => void;
@@ -46,6 +49,7 @@ export const GeneralSpeakersView: React.FC<GeneralSpeakersViewProps> = ({
   onMoveSpeaker,
   onCallSpeaker,
   onFinishSpeaker,
+  onYieldToDelegate,
   onChangePoisUsed,
   onClearAll,
   onToggleP5Veto,
@@ -101,20 +105,18 @@ export const GeneralSpeakersView: React.FC<GeneralSpeakersViewProps> = ({
           />
 
           <form onSubmit={handleAdd} className="flex-row flex-wrap">
-            <input
-              type="text"
-              list="gsl-delegations-datalist"
-              className="field-input"
-              style={{ width: '220px' }}
-              placeholder="Add speaker to GSL..."
+            <DelegationCombobox
               value={speakerName}
-              onChange={(e) => setSpeakerName(e.target.value)}
+              onChange={setSpeakerName}
+              onSelect={(picked) => {
+                onAddSpeaker(picked);
+                setSpeakerName('');
+              }}
+              candidates={suggestedNames.length > 0 ? suggestedNames : UN_MEMBER_STATES}
+              placeholder="Auto-select speaker for GSL..."
+              width="225px"
+              ariaLabel="Delegation for General Speaker's List"
             />
-            <datalist id="gsl-delegations-datalist">
-              {suggestedNames.map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
             <button
               type="submit"
               className="btn btn--primary btn--sm"
@@ -143,8 +145,10 @@ export const GeneralSpeakersView: React.FC<GeneralSpeakersViewProps> = ({
         maxPois={list.poi}
         poisUsed={list.activeSpeaker?.poisUsed ?? 0}
         soundEnabled={soundEnabled}
+        yieldCandidates={suggestedNames.length > 0 ? suggestedNames : UN_MEMBER_STATES}
         onChangePoisUsed={onChangePoisUsed}
         onFinishSpeaker={onFinishSpeaker}
+        onYieldToDelegate={onYieldToDelegate}
         onCallNext={() => onCallSpeaker()}
         hasNext={list.queue.length > 0}
         emptyHint='Add delegations below and click "Call Next" to open the General Speaker’s List.'
@@ -307,6 +311,7 @@ export const GeneralSpeakersView: React.FC<GeneralSpeakersViewProps> = ({
                 {list.spokenHistory.slice(0, 12).map((h, i) => (
                   <span key={`${h.delegationName}_${i}`} className="tag tag--gsl">
                     {h.delegationName}
+                    {h.yieldNote ? ` · ${h.yieldNote}` : ''}
                   </span>
                 ))}
               </div>

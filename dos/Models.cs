@@ -111,6 +111,7 @@ namespace RapporteurDos
     {
         public string DelegationName { get; set; }
         public SpeakerStance Stance { get; set; }
+        public string YieldNote { get; set; }
     }
 
     public class StanceListState
@@ -165,6 +166,7 @@ namespace RapporteurDos
         public string Topic { get; set; }
         public int TotalSeconds { get; set; }
         public int SpeakingSeconds { get; set; }
+        public int CustomDisruptiveness { get; set; }
         public MotionStatus Status { get; set; }
         public long CreatedOrder { get; set; }
     }

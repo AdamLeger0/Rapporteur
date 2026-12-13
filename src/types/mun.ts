@@ -36,6 +36,7 @@ export interface StanceSpokenEntry {
   delegationName: string;
   stance: SpeakerStance;
   timestamp: number;
+  yieldNote?: string;
 }
 
 export interface StanceSpeakersListState {
@@ -57,6 +58,7 @@ export interface GeneralSpeakersActiveSpeaker {
 export interface GeneralSpeakersSpokenEntry {
   delegationName: string;
   timestamp: number;
+  yieldNote?: string;
 }
 
 export interface GeneralSpeakersListState {
@@ -84,6 +86,7 @@ export interface MotionItem {
   topic: string;
   totalSeconds?: number;
   speakingSeconds?: number;
+  customDisruptiveness?: number;
   status: 'pending' | 'passed' | 'failed';
   createdAt: number;
 }

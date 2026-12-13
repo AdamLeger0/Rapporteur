@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
+import { CheckCircle2, Pause, Play, RotateCcw, SkipForward, CornerDownRight } from 'lucide-react';
 import { SpeakerStance } from '../types/mun';
-import { formatTime } from '../utils/calculations';
+import { formatTime, parseTimeInput } from '../utils/calculations';
 import { playTimerChime, playWarningBeep } from '../utils/sound';
+import { DelegationCombobox } from './DelegationCombobox';
 
 interface SpeakerTimerCardProps {
   speakerName: string | null;
@@ -11,8 +12,10 @@ interface SpeakerTimerCardProps {
   maxPois: number;
   poisUsed: number;
   soundEnabled: boolean;
+  yieldCandidates?: readonly string[];
   onChangePoisUsed: (poisUsed: number) => void;
-  onFinishSpeaker: () => void;
+  onFinishSpeaker: (yieldNote?: string) => void;
+  onYieldToDelegate?: (targetDelegation: string, yieldNote: string) => void;
   onCallNext?: () => void;
   hasNext?: boolean;
   emptyHint?: string;
@@ -31,23 +34,41 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
   maxPois,
   poisUsed,
   soundEnabled,
+  yieldCandidates = [],
   onChangePoisUsed,
   onFinishSpeaker,
+  onYieldToDelegate,
   onCallNext,
   hasNext = false,
   emptyHint = 'Select a delegation from the list below or click "Call Next" to give them the floor.',
   onTimerSync,
 }) => {
   const [remaining, setRemaining] = useState(durationSeconds);
+  const [activeDuration, setActiveDuration] = useState(durationSeconds);
   const [running, setRunning] = useState(false);
+  const [customTimeInput, setCustomTimeInput] = useState('');
+  const [yieldMenuOpen, setYieldMenuOpen] = useState(false);
+  const [yieldTarget, setYieldTarget] = useState('');
+
   const prevSpeakerRef = useRef<string | null>(speakerName);
+  const preserveRemainingOnNextChangeRef = useRef<number | null>(null);
   const warningPlayedRef = useRef(false);
   const chimePlayedRef = useRef(false);
 
   useEffect(() => {
     if (prevSpeakerRef.current !== speakerName) {
       prevSpeakerRef.current = speakerName;
-      setRemaining(durationSeconds);
+      setYieldMenuOpen(false);
+      setYieldTarget('');
+      if (preserveRemainingOnNextChangeRef.current !== null) {
+        const transferred = preserveRemainingOnNextChangeRef.current;
+        preserveRemainingOnNextChangeRef.current = null;
+        setRemaining(transferred);
+        setActiveDuration(Math.max(transferred, 1));
+      } else {
+        setRemaining(durationSeconds);
+        setActiveDuration(durationSeconds);
+      }
       setRunning(false);
       warningPlayedRef.current = false;
       chimePlayedRef.current = false;
@@ -55,8 +76,9 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
   }, [speakerName, durationSeconds]);
 
   useEffect(() => {
-    if (!running) {
+    if (!running && preserveRemainingOnNextChangeRef.current === null) {
       setRemaining(durationSeconds);
+      setActiveDuration(durationSeconds);
       warningPlayedRef.current = false;
       chimePlayedRef.current = false;
     }
@@ -75,7 +97,7 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
           return 0;
         }
         const next = prev - 1;
-        if (next === 10 && durationSeconds > 12 && soundEnabled && !warningPlayedRef.current) {
+        if (next === 10 && activeDuration > 12 && soundEnabled && !warningPlayedRef.current) {
           warningPlayedRef.current = true;
           playWarningBeep();
         }
@@ -83,21 +105,21 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [running, soundEnabled, durationSeconds]);
+  }, [running, soundEnabled, activeDuration]);
 
   useEffect(() => {
     onTimerSync?.({
       speakerName,
       remainingSeconds: remaining,
-      durationSeconds,
+      durationSeconds: activeDuration,
       running,
     });
-  }, [speakerName, remaining, durationSeconds, running, onTimerSync]);
+  }, [speakerName, remaining, activeDuration, running, onTimerSync]);
 
   const progressPct =
-    durationSeconds > 0 ? Math.max(0, Math.min(100, (remaining / durationSeconds) * 100)) : 0;
-  const isWarning = remaining > 0 && remaining <= 10 && durationSeconds > 10;
-  const isExpired = remaining === 0 && durationSeconds > 0;
+    activeDuration > 0 ? Math.max(0, Math.min(100, (remaining / activeDuration) * 100)) : 0;
+  const isWarning = remaining > 0 && remaining <= 10 && activeDuration > 10;
+  const isExpired = remaining === 0 && activeDuration > 0;
 
   const stanceTag =
     stance === 'for' ? (
@@ -109,6 +131,34 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
     ) : (
       <span className="tag tag--gsl">GSL</span>
     );
+
+  const applyCustomSpeakerTime = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseTimeInput(customTimeInput);
+    if (parsed <= 0) return;
+    setRunning(false);
+    setRemaining(parsed);
+    setActiveDuration(parsed);
+    setCustomTimeInput('');
+  };
+
+  const handleYield = (kind: string) => {
+    setRunning(false);
+    setYieldMenuOpen(false);
+    const left = formatTime(remaining);
+    onFinishSpeaker(`${kind} (${left} left)`);
+  };
+
+  const handleYieldDelegate = () => {
+    const target = yieldTarget.trim();
+    if (!target || !onYieldToDelegate) return;
+    setRunning(false);
+    setYieldMenuOpen(false);
+    const left = formatTime(remaining);
+    preserveRemainingOnNextChangeRef.current = remaining;
+    onYieldToDelegate(target, `Yielded ${left} to ${target}`);
+    setYieldTarget('');
+  };
 
   return (
     <div
@@ -172,9 +222,9 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
         <button
           type="button"
           className="btn btn--primary"
-          disabled={!speakerName || durationSeconds <= 0}
+          disabled={!speakerName || activeDuration <= 0}
           onClick={() => {
-            if (remaining === 0) setRemaining(durationSeconds);
+            if (remaining === 0) setRemaining(activeDuration);
             setRunning((r) => !r);
           }}
         >
@@ -189,6 +239,7 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
           onClick={() => {
             setRunning(false);
             setRemaining(durationSeconds);
+            setActiveDuration(durationSeconds);
             warningPlayedRef.current = false;
             chimePlayedRef.current = false;
           }}
@@ -201,24 +252,69 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
           type="button"
           className="btn btn--sm"
           disabled={!speakerName}
-          onClick={() => setRemaining((r) => r + 10)}
+          onClick={() => setRemaining((r) => Math.max(0, r - 10))}
+          title="Subtract 10 seconds"
+        >
+          -10s
+        </button>
+
+        <button
+          type="button"
+          className="btn btn--sm"
+          disabled={!speakerName}
+          onClick={() => {
+            setRemaining((r) => r + 10);
+            setActiveDuration((d) => Math.max(d, remaining + 10));
+          }}
           title="Add 10 seconds"
         >
           +10s
         </button>
 
-        {speakerName && (
+        <form onSubmit={applyCustomSpeakerTime} className="flex-row" style={{ gap: '0.25rem' }}>
+          <input
+            type="text"
+            className="field-input"
+            style={{ width: '84px', height: '29px', padding: '0 0.45rem', fontSize: '0.78rem' }}
+            placeholder="e.g. 1:45"
+            disabled={!speakerName}
+            value={customTimeInput}
+            onChange={(e) => setCustomTimeInput(e.target.value)}
+            aria-label="Custom floor timer duration"
+          />
           <button
-            type="button"
-            className="btn btn--for"
-            onClick={() => {
-              setRunning(false);
-              onFinishSpeaker();
-            }}
+            type="submit"
+            className="btn btn--sm"
+            disabled={!speakerName || !customTimeInput.trim()}
           >
-            <CheckCircle2 size={15} />
-            <span>Yield / Done</span>
+            Set
           </button>
+        </form>
+
+        {speakerName && (
+          <>
+            <button
+              type="button"
+              className={`btn btn--sm ${yieldMenuOpen ? 'is-selected' : 'btn--warning'}`}
+              onClick={() => setYieldMenuOpen((v) => !v)}
+            >
+              <CornerDownRight size={14} />
+              <span>Yield Time</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn btn--for btn--sm"
+              onClick={() => {
+                setRunning(false);
+                setYieldMenuOpen(false);
+                onFinishSpeaker();
+              }}
+            >
+              <CheckCircle2 size={14} />
+              <span>Done</span>
+            </button>
+          </>
         )}
 
         {onCallNext && (
@@ -228,6 +324,7 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
             disabled={!hasNext}
             onClick={() => {
               setRunning(false);
+              setYieldMenuOpen(false);
               onCallNext();
             }}
           >
@@ -236,6 +333,58 @@ export const SpeakerTimerCard: React.FC<SpeakerTimerCardProps> = ({
           </button>
         )}
       </div>
+
+      {/* Yield Time Action Strip */}
+      {speakerName && yieldMenuOpen && (
+        <div className="yield-strip" role="region" aria-label="Yield Remaining Speaker Time">
+          <div className="flex-row flex-wrap">
+            <span className="ledger-label">Yield {formatTime(remaining)} remaining to:</span>
+            <button
+              type="button"
+              className="btn btn--sm"
+              onClick={() => handleYield('Yielded to Chair')}
+            >
+              The Chair
+            </button>
+            <button
+              type="button"
+              className="btn btn--sm"
+              onClick={() => handleYield('Yielded to Questions')}
+            >
+              Questions (POIs)
+            </button>
+            <button
+              type="button"
+              className="btn btn--sm"
+              onClick={() => handleYield('Yielded to Comments')}
+            >
+              Comments
+            </button>
+          </div>
+
+          {onYieldToDelegate && (
+            <div className="flex-row flex-wrap">
+              <DelegationCombobox
+                value={yieldTarget}
+                onChange={setYieldTarget}
+                onSelect={(picked) => setYieldTarget(picked)}
+                candidates={yieldCandidates}
+                placeholder="Yield to delegation..."
+                width="205px"
+                ariaLabel="Delegation to yield remaining time to"
+              />
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                disabled={!yieldTarget.trim()}
+                onClick={handleYieldDelegate}
+              >
+                Transfer Floor
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

@@ -8,6 +8,7 @@ import {
   SkipForward,
   Trash2,
 } from 'lucide-react';
+import { UN_MEMBER_STATES } from '../data/unMemberStates';
 import {
   Delegation,
   LiveSpeakerTimerState,
@@ -15,6 +16,7 @@ import {
   SpeakerStance,
   StanceSpeakersListState,
 } from '../types/mun';
+import { DelegationCombobox } from './DelegationCombobox';
 import { SpeakerTimerCard } from './SpeakerTimerCard';
 
 interface StanceSpeakersViewProps {
@@ -26,7 +28,8 @@ interface StanceSpeakersViewProps {
   onRemoveSpeaker: (stance: SpeakerStance, id: string) => void;
   onMoveSpeaker: (stance: SpeakerStance, id: string, dir: -1 | 1) => void;
   onCallSpeaker: (stance: SpeakerStance, id?: string) => void;
-  onFinishSpeaker: () => void;
+  onFinishSpeaker: (yieldNote?: string) => void;
+  onYieldToDelegate: (targetDelegation: string, yieldNote: string) => void;
   onChangePoisUsed: (poisUsed: number) => void;
   onClearAll: () => void;
   onTimerSync?: (timer: Omit<LiveSpeakerTimerState, 'tab'>) => void;
@@ -42,6 +45,7 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
   onMoveSpeaker,
   onCallSpeaker,
   onFinishSpeaker,
+  onYieldToDelegate,
   onChangePoisUsed,
   onClearAll,
   onTimerSync,
@@ -135,26 +139,20 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
           </div>
 
           <div className="flex-row flex-wrap">
-            <input
-              type="text"
-              list="present-delegations-datalist"
-              className="field-input"
-              style={{ width: '215px' }}
-              placeholder="Select or type delegation..."
+            <DelegationCombobox
               value={selectedName}
-              onChange={(e) => setSelectedName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && selectedName.trim()) {
-                  e.preventDefault();
-                  handleQuickAdd('for');
-                }
-              }}
+              onChange={setSelectedName}
+              candidates={
+                presentNames.length > 0
+                  ? presentNames
+                  : allNames.length > 0
+                    ? allNames
+                    : UN_MEMBER_STATES
+              }
+              placeholder="Auto-select delegation..."
+              width="220px"
+              ariaLabel="Delegation for speakers list"
             />
-            <datalist id="present-delegations-datalist">
-              {(presentNames.length > 0 ? presentNames : allNames).map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
 
             <button
               type="button"
@@ -209,8 +207,16 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
         maxPois={list.poi}
         poisUsed={list.activeSpeaker?.poisUsed ?? 0}
         soundEnabled={soundEnabled}
+        yieldCandidates={
+          presentNames.length > 0
+            ? presentNames
+            : allNames.length > 0
+              ? allNames
+              : UN_MEMBER_STATES
+        }
         onChangePoisUsed={onChangePoisUsed}
         onFinishSpeaker={onFinishSpeaker}
+        onYieldToDelegate={onYieldToDelegate}
         onCallNext={nextAutoStance ? () => onCallSpeaker(nextAutoStance) : undefined}
         hasNext={nextAutoStance !== null}
         emptyHint='Click "Call Next" on any FOR, AGAINST, or TO column to bring a speaker to the floor.'
@@ -327,7 +333,8 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
                       : 'tag--to'
                 }`}
               >
-                {entry.delegationName} ({entry.stance.toUpperCase()})
+                {entry.delegationName} ({entry.stance.toUpperCase()}
+                {entry.yieldNote ? ` · ${entry.yieldNote}` : ''})
               </span>
             ))}
           </div>

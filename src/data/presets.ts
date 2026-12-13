@@ -1,5 +1,6 @@
 import { CommitteeState, Delegation, PresetId, ProjectorConfig } from '../types/mun';
 import { createId } from '../utils/calculations';
+import { UN_MEMBER_STATES } from './unMemberStates';
 
 export const DEFAULT_PROJECTOR_CONFIG: ProjectorConfig = {
   scene: 'follow',
@@ -105,43 +106,10 @@ export function createBlankCommitteePreset(): CommitteeState {
 }
 
 export function createGeneralAssemblyPreset(): CommitteeState {
-  const members = [
-    'Argentina',
-    'Australia',
-    'Brazil',
-    'Canada',
-    'China',
-    'Costa Rica',
-    'DRC',
-    'Egypt',
-    'France',
-    'Germany',
-    'India',
-    'Indonesia',
-    'Israel',
-    'Italy',
-    'Jamaica',
-    'Japan',
-    'Mexico',
-    'Mozambique',
-    'Netherlands',
-    'Nigeria',
-    'Poland',
-    'Republic of Korea',
-    'Russian Federation',
-    'Saudi Arabia',
-    'Sierra Leone',
-    'South Africa',
-    'Turkiye',
-    'Ukraine',
-    'United Kingdom',
-    'United States',
-  ];
-
   return makeBaseCommittee({
     committeeName: 'General Assembly',
-    sessionLabel: 'UN General Assembly Plenary',
-    delegations: makeDelegations(members, 'ga'),
+    sessionLabel: 'UN General Assembly Plenary (193 Member States)',
+    delegations: makeDelegations([...UN_MEMBER_STATES], 'ga'),
     enableP5Veto: false,
     gslSeconds: 60,
   });
@@ -261,7 +229,7 @@ export const COMMITTEE_PRESETS: CommitteePresetOption[] = [
     id: 'general-assembly',
     code: 'Preset A',
     label: 'General Assembly',
-    subtitle: '30 Member States · 60s GSL · Standard Plenary',
+    subtitle: '193 Member States · 60s GSL · Full UN Plenary',
   },
   {
     id: 'social-humanitarian',

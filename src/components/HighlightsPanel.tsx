@@ -17,7 +17,13 @@ interface HighlightsPanelProps {
   onChangeSpeakerTime: (nextSeconds: number) => void;
 }
 
-const TIME_PRESETS = [15, 20, 30, 60];
+const TIME_PRESETS = [
+  { secs: 15, label: '15s' },
+  { secs: 30, label: '30s' },
+  { secs: 60, label: '1:00' },
+  { secs: 90, label: '1:30' },
+  { secs: 120, label: '2:00' },
+];
 
 export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
   state,
@@ -141,13 +147,13 @@ export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
           Speaker&apos;s Time
         </span>
         {editingTime ? (
-          <div className="flex-row" style={{ marginTop: '0.15rem' }}>
+          <div className="flex-row" style={{ marginTop: '0.15rem', gap: '0.25rem' }}>
             <input
               type="text"
               className="field-input"
-              style={{ width: '78px', height: '28px', padding: '0 0.45rem' }}
+              style={{ width: '92px', height: '28px', padding: '0 0.45rem' }}
               value={timeDraft}
-              placeholder="e.g. 30"
+              placeholder="1:45 or 90"
               autoFocus
               onChange={(e) => setTimeDraft(e.target.value)}
               onBlur={commitTimeDraft}
@@ -156,39 +162,55 @@ export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
                 if (e.key === 'Escape') setEditingTime(false);
               }}
             />
+            <button type="button" className="btn btn--xs btn--primary" onMouseDown={commitTimeDraft}>
+              Set
+            </button>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setTimeDraft(String(currentSpeakerTime));
-              setEditingTime(true);
-            }}
-            style={{
-              background: 'none',
-              border: 'none',
-              padding: 0,
-              textAlign: 'left',
-              cursor: 'pointer',
-              color: 'inherit',
-            }}
-            title="Click to edit speaker time (seconds or MM:SS)"
-          >
-            <span className="ledger-value tabular-nums">
-              {currentSpeakerTime > 0 ? formatTime(currentSpeakerTime) : '0:00'}
-            </span>
-          </button>
+          <div className="flex-row" style={{ gap: '0.45rem' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setTimeDraft(formatTime(currentSpeakerTime));
+                setEditingTime(true);
+              }}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                textAlign: 'left',
+                cursor: 'pointer',
+                color: 'inherit',
+              }}
+              title="Click to enter any custom speaker time (e.g. 1:45, 90, 2m 15s)"
+            >
+              <span className="ledger-value tabular-nums">
+                {currentSpeakerTime > 0 ? formatTime(currentSpeakerTime) : '0:00'}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="vote-chip"
+              style={{ height: '22px', padding: '0 0.4rem' }}
+              onClick={() => {
+                setTimeDraft(formatTime(currentSpeakerTime));
+                setEditingTime(true);
+              }}
+            >
+              Custom
+            </button>
+          </div>
         )}
         <div className="flex-row flex-wrap" style={{ gap: '0.2rem', marginTop: '0.15rem' }}>
-          {TIME_PRESETS.map((sec) => (
+          {TIME_PRESETS.map((p) => (
             <button
-              key={sec}
+              key={p.secs}
               type="button"
-              className={`vote-chip ${currentSpeakerTime === sec ? 'is-pass' : ''}`}
-              style={{ height: '20px', padding: '0 0.38rem', fontSize: '0.68rem' }}
-              onClick={() => onChangeSpeakerTime(sec)}
+              className={`vote-chip ${currentSpeakerTime === p.secs ? 'is-pass' : ''}`}
+              style={{ height: '20px', padding: '0 0.36rem', fontSize: '0.68rem' }}
+              onClick={() => onChangeSpeakerTime(p.secs)}
             >
-              {sec}s
+              {p.label}
             </button>
           ))}
         </div>

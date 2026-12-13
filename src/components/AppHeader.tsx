@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
   Sun,
   Tv2,
+  Undo2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -21,6 +22,9 @@ interface AppHeaderProps {
   state: CommitteeState;
   activeTab: ActiveTab;
   projectorConnected: boolean;
+  canUndo: boolean;
+  undoCount: number;
+  onUndo: () => void;
   onSelectTab: (tab: ActiveTab) => void;
   onToggleTheme: () => void;
   onToggleSound: () => void;
@@ -34,6 +38,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   state,
   activeTab,
   projectorConnected,
+  canUndo,
+  undoCount,
+  onUndo,
   onSelectTab,
   onToggleTheme,
   onToggleSound,
@@ -107,6 +114,17 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </div>
 
         <div className="header-actions">
+          <button
+            type="button"
+            className="btn"
+            disabled={!canUndo}
+            onClick={onUndo}
+            title={canUndo ? `Revert last action (${undoCount} saved · Ctrl+Z)` : 'Nothing to undo'}
+          >
+            <Undo2 size={15} />
+            <span>Undo</span>
+          </button>
+
           <button
             type="button"
             className="btn btn--primary"

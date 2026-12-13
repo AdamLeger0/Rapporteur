@@ -8,6 +8,11 @@ import {
   DEFAULT_PROJECTOR_CONFIG,
 } from '../data/presets';
 import {
+  filterMemberStates,
+  normalizeMemberStateName,
+  UN_MEMBER_STATES,
+} from '../data/unMemberStates';
+import {
   resolveProjectedScene,
   selectPreferredProjectorScreen,
 } from './secondScreen';
@@ -41,8 +46,11 @@ describe('Committee Presets & Blank Committee Default', () => {
     const legal = createLegalCommitteePreset();
     const sc = createSecurityCouncilPreset();
 
+    expect(UN_MEMBER_STATES).toHaveLength(193);
+    expect(new Set(UN_MEMBER_STATES).size).toBe(193);
+
     expect(ga.committeeName).toBe('General Assembly');
-    expect(ga.delegations.length).toBe(30);
+    expect(ga.delegations.length).toBe(193);
     expect(ga.enableP5Veto).toBe(false);
 
     expect(sochum.committeeName).toBe('Social Humanitarian');
@@ -158,11 +166,12 @@ describe('Time Utilities and Motion Disruptiveness Sorting', () => {
     expect(formatTime(90)).toBe('1:30');
     expect(parseTimeInput('30 secs')).toBe(30);
     expect(parseTimeInput('1:15')).toBe(75);
+    expect(parseTimeInput('2:45')).toBe(165);
     expect(parseTimeInput('2m 10s')).toBe(130);
     expect(parseTimeInput(45)).toBe(45);
   });
 
-  it('sorts motions from most disruptive to least disruptive', () => {
+  it('sorts motions from most disruptive to least disruptive, honoring custom disruptiveness rank', () => {
     const motions: MotionItem[] = [
       {
         id: 'm1',
@@ -193,10 +202,19 @@ describe('Time Utilities and Motion Disruptiveness Sorting', () => {
         status: 'pending',
         createdAt: 3,
       },
+      {
+        id: 'm4',
+        type: 'custom',
+        proposer: 'France',
+        topic: 'Dais Point of Order',
+        customDisruptiveness: 8,
+        status: 'pending',
+        createdAt: 4,
+      },
     ];
 
     const sorted = sortMotionsByDisruptiveness(motions);
-    expect(sorted.map((m) => m.id)).toEqual(['m2', 'm3', 'm1']);
+    expect(sorted.map((m) => m.id)).toEqual(['m4', 'm2', 'm3', 'm1']);
   });
 });
 
@@ -222,5 +240,16 @@ describe('Second-Screen Targeting & Projector Scene Resolution', () => {
     expect(resolveProjectedScene('announcement', 'roll-call')).toBe('announcement');
     expect(DEFAULT_PROJECTOR_CONFIG.scene).toBe('follow');
     expect(DEFAULT_PROJECTOR_CONFIG.showIndividualVotes).toBe(false);
+  });
+
+  it('normalizes UN aliases and ranks auto-select delegation matches cleanly', () => {
+    expect(normalizeMemberStateName('uk')).toBe('United Kingdom');
+    expect(normalizeMemberStateName('usa')).toBe('United States');
+    expect(normalizeMemberStateName('drc')).toBe('Democratic Republic of the Congo');
+    expect(normalizeMemberStateName('turkey')).toBe('Turkiye');
+
+    expect(filterMemberStates('uk')[0]).toBe('United Kingdom');
+    expect(filterMemberStates('drc')[0]).toBe('Democratic Republic of the Congo');
+    expect(filterMemberStates('rok')[0]).toBe('Republic of Korea');
   });
 });

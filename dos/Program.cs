@@ -10,6 +10,19 @@ namespace RapporteurDos
     internal static class Program
     {
         private static long _motionSeq = 1;
+        private static readonly Stack<string> _undoStack = new Stack<string>();
+
+        private static void PushUndoSnapshot(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return;
+            _undoStack.Push(json);
+            if (_undoStack.Count > 30)
+            {
+                string[] arr = _undoStack.ToArray();
+                _undoStack.Clear();
+                for (int i = 29; i >= 0; i--) _undoStack.Push(arr[i]);
+            }
+        }
 
         private static int Main(string[] args)
         {
@@ -46,17 +59,37 @@ namespace RapporteurDos
             if (Calculations.CalculateTwoThirds(11) != 8) throw new Exception("11 present 2/3rd must be 8.");
 
             // 3. Presets verification
-            if (Presets.CreateGeneralAssembly().Delegations.Count != 30) throw new Exception("GA must have 30 delegations.");
+            if (Presets.AllUnMemberStates.Length != 193) throw new Exception("AllUnMemberStates must have 193 entries.");
+            if (Presets.CreateGeneralAssembly().Delegations.Count != 193) throw new Exception("GA must have 193 delegations.");
             if (Presets.CreateSocialHumanitarian().Delegations.Count != 24) throw new Exception("SOCHUM must have 24 delegations.");
             if (Presets.CreateLegalCommittee().Delegations.Count != 24) throw new Exception("Legal must have 24 delegations.");
             CommitteeDosState sc = Presets.CreateSecurityCouncil();
             if (sc.Delegations.Count != 15 || !sc.EnableP5Veto) throw new Exception("SC must have 15 delegations and P5 veto.");
+
+            // 3b. Alias & auto-select verification
+            if (Presets.NormalizeMemberStateName("drc") != "Democratic Republic of the Congo") throw new Exception("Alias drc failed.");
+            if (Presets.NormalizeMemberStateName("usa") != "United States") throw new Exception("Alias usa failed.");
+            List<string> ukMatches = Presets.FilterMemberStates("uk", Presets.AllUnMemberStates);
+            if (ukMatches.Count == 0 || ukMatches[0] != "United Kingdom") throw new Exception("FilterMemberStates uk failed.");
 
             // 4. Vote tally + P5 veto check
             sc.Delegations[0].Vote = VoteChoice.For;
             sc.Delegations[1].Vote = VoteChoice.AgainstWithRights; // China (P5)
             VoteTallyResult tally = Calculations.CalculateVoteTallies(sc);
             if (tally.Outcome != "VETOED") throw new Exception("P5 against vote must trigger VETOED.");
+
+            // 4b. Custom speaker time parsing, custom motion disruptiveness, and JSON undo round-trip
+            if (Calculations.ParseTimeInput("2:45") != 165) throw new Exception("ParseTimeInput 2:45 failed.");
+            if (Calculations.ParseTimeInput("1m 30s") != 90) throw new Exception("ParseTimeInput 1m 30s failed.");
+            List<MotionItem> mList = new List<MotionItem>();
+            mList.Add(new MotionItem { Id = "u", Type = MotionType.UnmoderatedCaucus, Topic = "Unmod" });
+            mList.Add(new MotionItem { Id = "c", Type = MotionType.Custom, Topic = "Dais Priority", CustomDisruptiveness = 8 });
+            List<MotionItem> mSorted = Calculations.SortMotionsByDisruptiveness(mList);
+            if (mSorted[0].Id != "c") throw new Exception("Custom disruptiveness 8 must sort before UnmoderatedCaucus.");
+            string snap = Persistence.SerializeState(sc);
+            sc.CommitteeName = "Changed";
+            CommitteeDosState restored = Persistence.DeserializeState(snap);
+            if (restored.CommitteeName != "Security Council") throw new Exception("Undo snapshot round-trip failed.");
 
             // 5. Render ASCII splash & Roll Call plain-text frames
             ScreenBuffer sb = new ScreenBuffer(110, 34, DosTheme.UnObsidian);
@@ -334,15 +367,39 @@ namespace RapporteurDos
             if (key.Key == ConsoleKey.F5) { ui.ActiveTab = DosTab.GeneralSpeakers; ui.ActiveModal = ""; return false; }
             if (key.Key == ConsoleKey.F6) { ui.ActiveTab = DosTab.Motions; ui.ActiveModal = ""; return false; }
 
+            if ((key.Modifiers & ConsoleModifiers.Control) != 0 && key.Key == ConsoleKey.Z)
+            {
+                if (_undoStack.Count > 0)
+                {
+                    CommitteeDosState prev = Persistence.DeserializeState(_undoStack.Pop());
+                    if (prev != null)
+                    {
+                        state = prev;
+                        sb.SetTheme(state.Theme);
+                        ui.ResRemaining = state.ResolutionList.SpeakerTimeSeconds;
+                        ui.AmdRemaining = state.AmendmentList.SpeakerTimeSeconds;
+                        ui.GslRemaining = state.GeneralSpeakersList.SpeakerTimeSeconds;
+                        ui.ResRunning = false;
+                        ui.AmdRunning = false;
+                        ui.GslRunning = false;
+                        ui.StatusNotice = "Reverted (" + _undoStack.Count + " undo left)";
+                    }
+                }
+                else
+                {
+                    ui.StatusNotice = "Nothing to undo.";
+                }
+                return false;
+            }
+
+            string beforeSnap = Persistence.SerializeState(state);
+
             // Modal Input Handling
             if (!string.IsNullOrEmpty(ui.ActiveModal))
             {
                 HandleModalKey(key, ref state, ui, sb);
-                return false;
             }
-
-            // Tab-specific Input
-            if (ui.ActiveTab == DosTab.RollCall)
+            else if (ui.ActiveTab == DosTab.RollCall)
             {
                 HandleRollCallKey(key, ref state, ui, sb);
             }
@@ -357,6 +414,12 @@ namespace RapporteurDos
             else if (ui.ActiveTab == DosTab.Motions)
             {
                 HandleMotionsKey(key, state, ui, sb);
+            }
+
+            string afterSnap = Persistence.SerializeState(state);
+            if (afterSnap != beforeSnap)
+            {
+                PushUndoSnapshot(beforeSnap);
             }
 
             return false;
@@ -397,15 +460,20 @@ namespace RapporteurDos
                         else if (ui.ActiveTab == DosTab.GeneralSpeakers) state.GeneralSpeakersList.Poi = p;
                         else state.RollCallPoi = p;
                     }
-                    string secStr = PromptText(sb, "Speaker Time (seconds)", "30");
-                    int s;
-                    if (int.TryParse(secStr, out s) && s >= 5)
+                    string secStr = PromptText(sb, "Speaker Time (e.g. 1:30, 45s, 2m)", "30");
+                    int s = Calculations.ParseTimeInput(secStr);
+                    if (s >= 1)
                     {
                         if (ui.ActiveTab == DosTab.Resolution) { state.ResolutionList.SpeakerTimeSeconds = s; ui.ResRemaining = s; }
                         else if (ui.ActiveTab == DosTab.Amendment) { state.AmendmentList.SpeakerTimeSeconds = s; ui.AmdRemaining = s; }
                         else if (ui.ActiveTab == DosTab.GeneralSpeakers) { state.GeneralSpeakersList.SpeakerTimeSeconds = s; ui.GslRemaining = s; }
                         else state.RollCallSpeakerTimeSeconds = s;
                     }
+                }
+                else if (key.Key == ConsoleKey.I)
+                {
+                    ui.ActiveModal = "";
+                    ImportMemberStatesModal(sb, state, ui);
                 }
                 else if (key.Key == ConsoleKey.X)
                 {
@@ -468,28 +536,83 @@ namespace RapporteurDos
             return next;
         }
 
+        private static List<string> GetCandidateDelegations(CommitteeDosState state, bool presentOnly)
+        {
+            List<string> list = new List<string>();
+            for (int i = 0; i < state.Delegations.Count; i++)
+            {
+                Delegation d = state.Delegations[i];
+                if (!presentOnly || d.Attendance != AttendanceStatus.Absent)
+                {
+                    list.Add(d.Name);
+                }
+            }
+            if (list.Count == 0 && state.Delegations.Count > 0)
+            {
+                for (int i = 0; i < state.Delegations.Count; i++) list.Add(state.Delegations[i].Name);
+            }
+            if (list.Count == 0)
+            {
+                list.AddRange(Presets.AllUnMemberStates);
+            }
+            return list;
+        }
+
+        private static int AddDelegationsBatch(CommitteeDosState state, IEnumerable<string> rawNames)
+        {
+            HashSet<string> existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < state.Delegations.Count; i++)
+            {
+                existing.Add(state.Delegations[i].Name);
+            }
+
+            int added = 0;
+            foreach (string raw in rawNames)
+            {
+                string norm = Presets.NormalizeMemberStateName(raw);
+                if (string.IsNullOrEmpty(norm) || existing.Contains(norm)) continue;
+                existing.Add(norm);
+                Delegation d = new Delegation();
+                d.Id = "del_" + DateTime.UtcNow.Ticks + "_" + added;
+                d.Name = norm;
+                d.Attendance = AttendanceStatus.Present;
+                d.Vote = VoteChoice.None;
+                d.IsP5 = Presets.IsP5Member(norm);
+                state.Delegations.Add(d);
+                added++;
+            }
+
+            if (added > 0)
+            {
+                state.Delegations.Sort(delegate(Delegation x, Delegation y) { return string.Compare(x.Name, y.Name, StringComparison.OrdinalIgnoreCase); });
+            }
+            return added;
+        }
+
         private static void HandleRollCallKey(ConsoleKeyInfo key, ref CommitteeDosState state, UiContext ui, ScreenBuffer sb)
         {
             if (state.Delegations.Count == 0)
             {
-                if (key.Key == ConsoleKey.A) { state = ApplyPresetPreservePrefs(Presets.CreateGeneralAssembly(), state); ui.StatusNotice = "Loaded General Assembly"; return; }
+                if (key.Key == ConsoleKey.A) { state = ApplyPresetPreservePrefs(Presets.CreateGeneralAssembly(), state); ui.StatusNotice = "Loaded General Assembly (193)"; return; }
                 if (key.Key == ConsoleKey.B) { state = ApplyPresetPreservePrefs(Presets.CreateSocialHumanitarian(), state); ui.StatusNotice = "Loaded SOCHUM"; return; }
                 if (key.Key == ConsoleKey.C) { state = ApplyPresetPreservePrefs(Presets.CreateLegalCommittee(), state); ui.StatusNotice = "Loaded Legal Committee"; return; }
                 if (key.Key == ConsoleKey.D) { state = ApplyPresetPreservePrefs(Presets.CreateSecurityCouncil(), state); ui.StatusNotice = "Loaded Security Council"; return; }
             }
 
+            if (key.Key == ConsoleKey.M)
+            {
+                ImportMemberStatesModal(sb, state, ui);
+                return;
+            }
+
             if (key.KeyChar == '+' || key.Key == ConsoleKey.OemPlus)
             {
-                string name = PromptText(sb, "Add Member State", "");
-                if (!string.IsNullOrEmpty(name))
+                List<string> candidates = new List<string>(Presets.AllUnMemberStates);
+                string picked = PickFromListModal(sb, "ADD MEMBER STATE (TYPE TO AUTO-SELECT)", candidates, true, true);
+                if (!string.IsNullOrEmpty(picked))
                 {
-                    Delegation d = new Delegation();
-                    d.Id = "del_" + DateTime.UtcNow.Ticks;
-                    d.Name = name.Trim();
-                    d.Attendance = AttendanceStatus.Present;
-                    state.Delegations.Add(d);
-                    state.Delegations.Sort(delegate(Delegation x, Delegation y) { return string.Compare(x.Name, y.Name, StringComparison.OrdinalIgnoreCase); });
-                    ui.StatusNotice = "Added " + d.Name;
+                    int added = AddDelegationsBatch(state, new string[] { picked });
+                    ui.StatusNotice = added > 0 ? ("Added " + Presets.NormalizeMemberStateName(picked)) : "Delegation already in roster.";
                 }
                 return;
             }
@@ -522,9 +645,73 @@ namespace RapporteurDos
                 }
                 return;
             }
+
+            if (state.Delegations.Count == 0) return;
+
+            if (key.Key == ConsoleKey.C)
+            {
+                ui.GuidedVoteActive = false;
+                ui.GuidedAttendanceActive = !ui.GuidedAttendanceActive;
+                if (ui.GuidedAttendanceActive)
+                {
+                    ui.GuidedAttendanceIndex = 0;
+                    ui.RollSelectedIndex = 0;
+                }
+                return;
+            }
             if (key.Key == ConsoleKey.G)
             {
+                ui.GuidedAttendanceActive = false;
                 ui.GuidedVoteActive = !ui.GuidedVoteActive;
+                return;
+            }
+
+            if (ui.GuidedAttendanceActive)
+            {
+                if (key.Key == ConsoleKey.Escape) { ui.GuidedAttendanceActive = false; return; }
+                if (key.Key == ConsoleKey.Backspace)
+                {
+                    ui.GuidedAttendanceIndex = Math.Max(0, ui.GuidedAttendanceIndex - 1);
+                    ui.RollSelectedIndex = ui.GuidedAttendanceIndex;
+                    return;
+                }
+                Delegation cur = state.Delegations[Math.Max(0, Math.Min(ui.GuidedAttendanceIndex, state.Delegations.Count - 1))];
+                bool advance = false;
+                if (key.Key == ConsoleKey.P)
+                {
+                    cur.Attendance = AttendanceStatus.Present;
+                    advance = true;
+                }
+                else if (key.Key == ConsoleKey.V)
+                {
+                    cur.Attendance = AttendanceStatus.PresentAndVoting;
+                    if (state.EnforcePvNoAbstain && (cur.Vote == VoteChoice.Abstain || cur.Vote == VoteChoice.AbstainWithRights))
+                    {
+                        cur.Vote = VoteChoice.None;
+                    }
+                    advance = true;
+                }
+                else if (key.Key == ConsoleKey.X)
+                {
+                    cur.Attendance = AttendanceStatus.Absent;
+                    cur.Vote = VoteChoice.None;
+                    advance = true;
+                }
+
+                if (advance)
+                {
+                    if (ui.GuidedAttendanceIndex + 1 >= state.Delegations.Count)
+                    {
+                        ui.GuidedAttendanceActive = false;
+                        AttendanceCounts att = Calculations.CountAttendance(state.Delegations);
+                        ui.StatusNotice = "Roll Call Complete: " + att.TotalPresent + " Present.";
+                    }
+                    else
+                    {
+                        ui.GuidedAttendanceIndex++;
+                        ui.RollSelectedIndex = ui.GuidedAttendanceIndex;
+                    }
+                }
                 return;
             }
 
@@ -604,10 +791,10 @@ namespace RapporteurDos
 
             if (key.KeyChar == '+' || key.Key == ConsoleKey.OemPlus)
             {
-                string name = PromptText(sb, "Add Speaker to " + ((SpeakerStance)ui.StanceCol).ToString().ToUpperInvariant(), "");
+                string name = PickFromListModal(sb, "ADD SPEAKER TO " + ((SpeakerStance)ui.StanceCol).ToString().ToUpperInvariant(), GetCandidateDelegations(state, true), true, true);
                 if (!string.IsNullOrEmpty(name))
                 {
-                    SpeakerEntry sp = new SpeakerEntry { Id = "sp_" + DateTime.UtcNow.Ticks, DelegationName = name.Trim() };
+                    SpeakerEntry sp = new SpeakerEntry { Id = "sp_" + DateTime.UtcNow.Ticks, DelegationName = Presets.NormalizeMemberStateName(name) };
                     activeCol.Add(sp);
                 }
                 return;
@@ -616,6 +803,19 @@ namespace RapporteurDos
             if (key.Key == ConsoleKey.Spacebar)
             {
                 if (isRes) ui.ResRunning = !ui.ResRunning; else ui.AmdRunning = !ui.AmdRunning;
+                return;
+            }
+            if (key.Key == ConsoleKey.S)
+            {
+                string timeInput = PromptText(sb, "Custom Speaker Time (e.g. 1:45, 90s, 2m)", Calculations.FormatTime(list.SpeakerTimeSeconds));
+                int customSecs = Calculations.ParseTimeInput(timeInput);
+                if (customSecs >= 1)
+                {
+                    list.SpeakerTimeSeconds = customSecs;
+                    if (isRes) { ui.ResRunning = false; ui.ResRemaining = customSecs; }
+                    else { ui.AmdRunning = false; ui.AmdRemaining = customSecs; }
+                    ui.StatusNotice = "Time set to " + Calculations.FormatTime(customSecs);
+                }
                 return;
             }
             if (key.Key == ConsoleKey.T)
@@ -641,10 +841,40 @@ namespace RapporteurDos
             }
             if (key.Key == ConsoleKey.Y && list.ActiveSpeaker != null)
             {
-                list.SpokenHistory.Insert(0, new StanceSpokenEntry { DelegationName = list.ActiveSpeaker.DelegationName, Stance = list.ActiveSpeaker.Stance });
+                if (isRes) ui.ResRunning = false; else ui.AmdRunning = false;
+                int rem = isRes ? ui.ResRemaining : ui.AmdRemaining;
+                string remStr = Calculations.FormatTime(rem);
+                List<string> yieldOpts = new List<string>(new string[]
+                {
+                    "Yield to the Chair",
+                    "Yield to Questions (POIs)",
+                    "Yield to Comments",
+                    "Yield to Another Delegation",
+                    "Finish Speech (No Yield)"
+                });
+                string choice = PickFromListModal(sb, "YIELD " + remStr + " REMAINING TIME", yieldOpts, false, false);
+                if (string.IsNullOrEmpty(choice)) return;
+
+                if (choice == "Yield to Another Delegation")
+                {
+                    string targetDel = PickFromListModal(sb, "YIELD REMAINING " + remStr + " TO DELEGATION", GetCandidateDelegations(state, true), true, true);
+                    if (string.IsNullOrEmpty(targetDel)) return;
+                    string normTarget = Presets.NormalizeMemberStateName(targetDel);
+                    SpeakerStance curStance = list.ActiveSpeaker.Stance;
+                    list.SpokenHistory.Insert(0, new StanceSpokenEntry { DelegationName = list.ActiveSpeaker.DelegationName, Stance = curStance, YieldNote = "Yielded " + remStr + " to " + normTarget });
+                    RemoveSpeakerByName(list.ForList, normTarget);
+                    RemoveSpeakerByName(list.AgainstList, normTarget);
+                    RemoveSpeakerByName(list.ToList, normTarget);
+                    list.ActiveSpeaker = new ActiveStanceSpeaker { DelegationName = normTarget, Stance = curStance, PoisUsed = 0 };
+                    ui.StatusNotice = "Yielded " + remStr + " to " + normTarget;
+                    return;
+                }
+
+                list.SpokenHistory.Insert(0, new StanceSpokenEntry { DelegationName = list.ActiveSpeaker.DelegationName, Stance = list.ActiveSpeaker.Stance, YieldNote = choice + " (" + remStr + ")" });
                 list.ActiveSpeaker = null;
-                if (isRes) { ui.ResRunning = false; ui.ResRemaining = list.SpeakerTimeSeconds; }
-                else { ui.AmdRunning = false; ui.AmdRemaining = list.SpeakerTimeSeconds; }
+                if (isRes) ui.ResRemaining = list.SpeakerTimeSeconds;
+                else ui.AmdRemaining = list.SpeakerTimeSeconds;
+                ui.StatusNotice = choice;
                 return;
             }
             if (key.Key == ConsoleKey.Enter && activeCol.Count > 0)
@@ -705,14 +935,27 @@ namespace RapporteurDos
 
             if (key.KeyChar == '+' || key.Key == ConsoleKey.OemPlus)
             {
-                string name = PromptText(sb, "Add Speaker to General Speaker's List", "");
+                string name = PickFromListModal(sb, "ADD SPEAKER TO GENERAL SPEAKER'S LIST", GetCandidateDelegations(state, true), true, true);
                 if (!string.IsNullOrEmpty(name))
                 {
-                    gsl.Queue.Add(new SpeakerEntry { Id = "gsl_" + DateTime.UtcNow.Ticks, DelegationName = name.Trim() });
+                    gsl.Queue.Add(new SpeakerEntry { Id = "gsl_" + DateTime.UtcNow.Ticks, DelegationName = Presets.NormalizeMemberStateName(name) });
                 }
                 return;
             }
             if (key.Key == ConsoleKey.Spacebar) { ui.GslRunning = !ui.GslRunning; return; }
+            if (key.Key == ConsoleKey.S)
+            {
+                string timeInput = PromptText(sb, "Custom Speaker Time (e.g. 1:45, 90s, 2m)", Calculations.FormatTime(gsl.SpeakerTimeSeconds));
+                int customSecs = Calculations.ParseTimeInput(timeInput);
+                if (customSecs >= 1)
+                {
+                    gsl.SpeakerTimeSeconds = customSecs;
+                    ui.GslRunning = false;
+                    ui.GslRemaining = customSecs;
+                    ui.StatusNotice = "GSL Time set to " + Calculations.FormatTime(customSecs);
+                }
+                return;
+            }
             if (key.Key == ConsoleKey.T) { ui.GslRunning = false; ui.GslRemaining = gsl.SpeakerTimeSeconds; return; }
             if (key.KeyChar == ']') { ui.GslRemaining += 10; return; }
             if (key.KeyChar == '[') { ui.GslRemaining = Math.Max(0, ui.GslRemaining - 10); return; }
@@ -723,9 +966,35 @@ namespace RapporteurDos
             }
             if (key.Key == ConsoleKey.Y && gsl.ActiveSpeaker != null)
             {
-                gsl.SpokenHistory.Insert(0, gsl.ActiveSpeaker.DelegationName);
+                ui.GslRunning = false;
+                string remStr = Calculations.FormatTime(ui.GslRemaining);
+                List<string> yieldOpts = new List<string>(new string[]
+                {
+                    "Yield to the Chair",
+                    "Yield to Questions (POIs)",
+                    "Yield to Comments",
+                    "Yield to Another Delegation",
+                    "Finish Speech (No Yield)"
+                });
+                string choice = PickFromListModal(sb, "YIELD " + remStr + " REMAINING TIME", yieldOpts, false, false);
+                if (string.IsNullOrEmpty(choice)) return;
+
+                if (choice == "Yield to Another Delegation")
+                {
+                    string targetDel = PickFromListModal(sb, "YIELD REMAINING " + remStr + " TO DELEGATION", GetCandidateDelegations(state, true), true, true);
+                    if (string.IsNullOrEmpty(targetDel)) return;
+                    string normTarget = Presets.NormalizeMemberStateName(targetDel);
+                    gsl.SpokenHistory.Insert(0, gsl.ActiveSpeaker.DelegationName + " -> " + normTarget + " (" + remStr + ")");
+                    RemoveSpeakerByName(gsl.Queue, normTarget);
+                    gsl.ActiveSpeaker = new ActiveGslSpeaker { DelegationName = normTarget, PoisUsed = 0 };
+                    ui.StatusNotice = "Yielded " + remStr + " to " + normTarget;
+                    return;
+                }
+
+                gsl.SpokenHistory.Insert(0, gsl.ActiveSpeaker.DelegationName + " (" + choice + " " + remStr + ")");
                 gsl.ActiveSpeaker = null;
-                ui.GslRunning = false; ui.GslRemaining = gsl.SpeakerTimeSeconds;
+                ui.GslRemaining = gsl.SpeakerTimeSeconds;
+                ui.StatusNotice = choice;
                 return;
             }
             if ((key.Key == ConsoleKey.Enter || key.Key == ConsoleKey.N) && gsl.Queue.Count > 0)
@@ -744,26 +1013,75 @@ namespace RapporteurDos
             }
         }
 
+        private static void RemoveSpeakerByName(List<SpeakerEntry> queue, string delegationName)
+        {
+            for (int i = queue.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals(queue[i].DelegationName, delegationName, StringComparison.OrdinalIgnoreCase))
+                {
+                    queue.RemoveAt(i);
+                }
+            }
+        }
+
         private static void HandleMotionsKey(ConsoleKeyInfo key, CommitteeDosState state, UiContext ui, ScreenBuffer sb)
         {
             List<MotionItem> sorted = Calculations.SortMotionsByDisruptiveness(state.Motions);
+            List<MotionItem> pending = new List<MotionItem>();
+            for (int i = 0; i < sorted.Count; i++)
+            {
+                if (sorted[i].Status == MotionStatus.Pending) pending.Add(sorted[i]);
+            }
+
             if (key.Key == ConsoleKey.UpArrow) { ui.MotionIdx = Math.Max(0, ui.MotionIdx - 1); return; }
-            if (key.Key == ConsoleKey.DownArrow) { ui.MotionIdx = Math.Min(Math.Max(0, sorted.Count - 1), ui.MotionIdx + 1); return; }
+            if (key.Key == ConsoleKey.DownArrow) { ui.MotionIdx = Math.Min(Math.Max(0, pending.Count - 1), ui.MotionIdx + 1); return; }
+
+            if (key.Key == ConsoleKey.X)
+            {
+                for (int i = state.Motions.Count - 1; i >= 0; i--)
+                {
+                    if (state.Motions[i].Status != MotionStatus.Pending) state.Motions.RemoveAt(i);
+                }
+                ui.StatusNotice = "Cleared decided motions.";
+                return;
+            }
+            if (key.Key == ConsoleKey.C)
+            {
+                state.Motions.Clear();
+                ui.MotionIdx = 0;
+                ui.StatusNotice = "Cleared all motions.";
+                return;
+            }
 
             if (key.KeyChar == '+' || key.Key == ConsoleKey.OemPlus)
             {
-                string typeStr = PromptText(sb, "Motion Type: (M)od, (U)nmod, (C)losure, (V)ote", "M");
-                if (string.IsNullOrEmpty(typeStr)) return;
-                MotionType mt = MotionType.ModeratedCaucus;
-                string upper = typeStr.Trim().ToUpperInvariant();
-                if (upper.StartsWith("U")) mt = MotionType.UnmoderatedCaucus;
-                else if (upper.StartsWith("C")) mt = MotionType.ClosureOfDebate;
-                else if (upper.StartsWith("V")) mt = MotionType.MoveToVoting;
+                List<string> motionChoices = new List<string>(new string[]
+                {
+                    "Moderated Caucus",
+                    "Unmoderated Caucus",
+                    "Closure of Debate",
+                    "Move to Voting Procedure",
+                    "Table Debate",
+                    "Set Speaker Time",
+                    "Custom Motion"
+                });
+                string pickedType = PickFromListModal(sb, "SELECT MOTION TYPE (TYPE TO FILTER)", motionChoices, false, false);
+                if (string.IsNullOrEmpty(pickedType)) return;
 
-                string proposer = PromptText(sb, "Proposing Delegation", "Chair");
-                string topic = PromptText(sb, "Motion Topic", Calculations.MotionTypeLabel(mt));
+                MotionType mt = MotionType.Custom;
+                if (pickedType == "Moderated Caucus") mt = MotionType.ModeratedCaucus;
+                else if (pickedType == "Unmoderated Caucus") mt = MotionType.UnmoderatedCaucus;
+                else if (pickedType == "Closure of Debate") mt = MotionType.ClosureOfDebate;
+                else if (pickedType == "Move to Voting Procedure") mt = MotionType.MoveToVoting;
+                else if (pickedType == "Table Debate") mt = MotionType.TableDebate;
+                else if (pickedType == "Set Speaker Time") mt = MotionType.SetSpeakerTime;
+
+                string proposer = PickFromListModal(sb, "PROPOSING DELEGATION (AUTO-SELECT)", GetCandidateDelegations(state, true), true, true);
+                if (proposer == null) return;
+                string topic = PromptText(sb, "Motion Topic", pickedType);
                 int totalSec = 0;
                 int spkSec = 0;
+                int customRank = 0;
                 if (mt == MotionType.ModeratedCaucus || mt == MotionType.UnmoderatedCaucus)
                 {
                     int mins = 10;
@@ -776,15 +1094,22 @@ namespace RapporteurDos
                         spkSec = Math.Max(5, spk);
                     }
                 }
+                else if (mt == MotionType.Custom)
+                {
+                    int r = 5;
+                    int.TryParse(PromptText(sb, "Disruptiveness Rank 1-10 (Unmod=6, Mod=5, Close=4, Table=3)", "5"), out r);
+                    customRank = Math.Max(1, Math.Min(10, r));
+                }
 
                 state.Motions.Add(new MotionItem
                 {
                     Id = "mot_" + DateTime.UtcNow.Ticks,
                     Type = mt,
-                    Proposer = string.IsNullOrEmpty(proposer) ? "Chair" : proposer,
-                    Topic = string.IsNullOrEmpty(topic) ? Calculations.MotionTypeLabel(mt) : topic,
+                    Proposer = string.IsNullOrEmpty(proposer) ? "Chair" : Presets.NormalizeMemberStateName(proposer),
+                    Topic = string.IsNullOrEmpty(topic) ? pickedType : topic,
                     TotalSeconds = totalSec,
                     SpeakingSeconds = spkSec,
+                    CustomDisruptiveness = customRank,
                     Status = MotionStatus.Pending,
                     CreatedOrder = _motionSeq++
                 });
@@ -799,8 +1124,8 @@ namespace RapporteurDos
                 if (key.Key == ConsoleKey.E) { ui.HasCaucus = false; ui.CaucusRunning = false; ui.CaucusSpkRunning = false; return; }
             }
 
-            if (sorted.Count == 0) return;
-            MotionItem sel = sorted[Math.Min(ui.MotionIdx, sorted.Count - 1)];
+            if (pending.Count == 0) return;
+            MotionItem sel = pending[Math.Min(ui.MotionIdx, pending.Count - 1)];
 
             if (key.Key == ConsoleKey.Enter || key.Key == ConsoleKey.P)
             {
@@ -820,6 +1145,213 @@ namespace RapporteurDos
             }
             else if (key.Key == ConsoleKey.F) { sel.Status = MotionStatus.Failed; }
             else if (key.Key == ConsoleKey.Delete) { state.Motions.Remove(sel); }
+        }
+
+        private static string PickFromListModal(ScreenBuffer sb, string title, List<string> candidates, bool allowCustom, bool useCountryAliases)
+        {
+            DosPalette pal = sb.Palette;
+            int mw = Math.Min(68, sb.Width - 6);
+            int mh = Math.Min(18, sb.Height - 4);
+            int mx = (sb.Width - mw) / 2;
+            int my = (sb.Height - mh) / 2;
+
+            StringBuilder query = new StringBuilder();
+            int selectedIdx = 0;
+            int scroll = 0;
+
+            while (true)
+            {
+                string qStr = query.ToString();
+                List<string> matches = useCountryAliases
+                    ? Presets.FilterMemberStates(qStr, candidates)
+                    : FilterPlain(qStr, candidates);
+
+                if (selectedIdx >= matches.Count) selectedIdx = Math.Max(0, matches.Count - 1);
+                if (selectedIdx < 0) selectedIdx = 0;
+
+                sb.DrawBox(mx, my, mw, mh, title, pal.UnBlueFg, pal.PanelBg, true, true);
+                sb.DrawText(mx + 2, my + 1, "Search: " + Calculations.Truncate(qStr + "_", mw - 12), pal.UnBlueFg, pal.PanelBg);
+                sb.DrawHLine(mx + 1, my + 2, mw - 2, '─', pal.BorderFg, pal.PanelBg);
+
+                int listTop = my + 3;
+                int visible = Math.Max(1, mh - 5);
+                if (selectedIdx < scroll) scroll = selectedIdx;
+                if (selectedIdx >= scroll + visible) scroll = selectedIdx - visible + 1;
+
+                if (matches.Count == 0)
+                {
+                    sb.DrawText(mx + 3, listTop + 1, allowCustom ? "(No match — press Enter to add custom text)" : "(No matching items)", pal.MutedFg, pal.PanelBg);
+                }
+                else
+                {
+                    for (int r = 0; r < visible && (scroll + r) < matches.Count; r++)
+                    {
+                        int idx = scroll + r;
+                        bool sel = idx == selectedIdx;
+                        ConsoleColor fg = sel ? pal.ActiveFg : pal.TextFg;
+                        ConsoleColor bg = sel ? pal.ActiveBg : pal.PanelBg;
+                        sb.FillRect(mx + 1, listTop + r, mw - 2, 1, ' ', fg, bg);
+                        sb.DrawText(mx + 2, listTop + r, Calculations.Truncate((sel ? "> " : "  ") + matches[idx], mw - 4), fg, bg);
+                    }
+                }
+
+                sb.DrawText(mx + 2, my + mh - 2, "[Up/Dn] Select   [Tab] Fill   [Enter] Confirm   [Esc] Cancel", pal.MutedFg, pal.PanelBg);
+                sb.Flush();
+
+                ConsoleKeyInfo k = Console.ReadKey(true);
+                if (k.Key == ConsoleKey.Escape) return null;
+                if (k.Key == ConsoleKey.UpArrow) { selectedIdx = Math.Max(0, selectedIdx - 1); continue; }
+                if (k.Key == ConsoleKey.DownArrow) { selectedIdx = Math.Min(Math.Max(0, matches.Count - 1), selectedIdx + 1); continue; }
+                if (k.Key == ConsoleKey.Tab && matches.Count > 0)
+                {
+                    query.Length = 0;
+                    query.Append(matches[selectedIdx]);
+                    continue;
+                }
+                if (k.Key == ConsoleKey.Enter)
+                {
+                    if (matches.Count > 0) return matches[selectedIdx];
+                    if (allowCustom && !string.IsNullOrEmpty(qStr.Trim())) return qStr.Trim();
+                    return null;
+                }
+                if (k.Key == ConsoleKey.Backspace)
+                {
+                    if (query.Length > 0) { query.Remove(query.Length - 1, 1); selectedIdx = 0; scroll = 0; }
+                }
+                else if (!char.IsControl(k.KeyChar))
+                {
+                    query.Append(k.KeyChar);
+                    selectedIdx = 0;
+                    scroll = 0;
+                }
+            }
+        }
+
+        private static List<string> FilterPlain(string query, List<string> candidates)
+        {
+            if (string.IsNullOrEmpty(query) || string.IsNullOrEmpty(query.Trim())) return new List<string>(candidates);
+            string q = query.Trim().ToLowerInvariant();
+            List<string> res = new List<string>();
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                if (candidates[i].ToLowerInvariant().Contains(q)) res.Add(candidates[i]);
+            }
+            return res;
+        }
+
+        private static void ImportMemberStatesModal(ScreenBuffer sb, CommitteeDosState state, UiContext ui)
+        {
+            DosPalette pal = sb.Palette;
+            int mw = Math.Min(74, sb.Width - 4);
+            int mh = Math.Min(24, sb.Height - 4);
+            int mx = (sb.Width - mw) / 2;
+            int my = (sb.Height - mh) / 2;
+
+            HashSet<string> existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < state.Delegations.Count; i++) existing.Add(state.Delegations[i].Name);
+
+            HashSet<string> selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            StringBuilder query = new StringBuilder();
+            int cursorIdx = 0;
+            int scroll = 0;
+
+            while (true)
+            {
+                List<string> matches = Presets.FilterMemberStates(query.ToString(), Presets.AllUnMemberStates);
+                if (cursorIdx >= matches.Count) cursorIdx = Math.Max(0, matches.Count - 1);
+                if (cursorIdx < 0) cursorIdx = 0;
+
+                sb.DrawBox(mx, my, mw, mh, "IMPORT MEMBER STATES (193 UN DIRECTORY)", pal.UnBlueFg, pal.PanelBg, true, true);
+                sb.DrawText(mx + 2, my + 1, "Filter: " + Calculations.Truncate(query.ToString() + "_", mw - 28) + "  Selected: " + selected.Count, pal.UnBlueFg, pal.PanelBg);
+                sb.DrawHLine(mx + 1, my + 2, mw - 2, '─', pal.BorderFg, pal.PanelBg);
+
+                int listTop = my + 3;
+                int visible = Math.Max(1, mh - 6);
+                if (cursorIdx < scroll) scroll = cursorIdx;
+                if (cursorIdx >= scroll + visible) scroll = cursorIdx - visible + 1;
+
+                for (int r = 0; r < visible && (scroll + r) < matches.Count; r++)
+                {
+                    int idx = scroll + r;
+                    string name = matches[idx];
+                    bool isCursor = idx == cursorIdx;
+                    bool isChecked = selected.Contains(name);
+                    bool alreadyIn = existing.Contains(name);
+                    ConsoleColor fg = isCursor ? pal.ActiveFg : (alreadyIn ? pal.MutedFg : pal.TextFg);
+                    ConsoleColor bg = isCursor ? pal.ActiveBg : pal.PanelBg;
+                    sb.FillRect(mx + 1, listTop + r, mw - 2, 1, ' ', fg, bg);
+                    string mark = alreadyIn ? "[IN] " : (isChecked ? "[X]  " : "[ ]  ");
+                    sb.DrawText(mx + 2, listTop + r, Calculations.Truncate(mark + name, mw - 4), fg, bg);
+                }
+
+                sb.DrawText(mx + 2, my + mh - 3, "[Space] Toggle  [Ctrl+A] Select Filtered  [F2] Import .TXT/.CSV File", pal.ForFg, pal.PanelBg);
+                sb.DrawText(mx + 2, my + mh - 2, "[Enter] Import Selected (" + selected.Count + ")   [Esc] Cancel", pal.MutedFg, pal.PanelBg);
+                sb.Flush();
+
+                ConsoleKeyInfo k = Console.ReadKey(true);
+                if (k.Key == ConsoleKey.Escape) return;
+                if (k.Key == ConsoleKey.UpArrow) { cursorIdx = Math.Max(0, cursorIdx - 1); continue; }
+                if (k.Key == ConsoleKey.DownArrow) { cursorIdx = Math.Min(Math.Max(0, matches.Count - 1), cursorIdx + 1); continue; }
+                if (k.Key == ConsoleKey.PageUp) { cursorIdx = Math.Max(0, cursorIdx - visible); continue; }
+                if (k.Key == ConsoleKey.PageDown) { cursorIdx = Math.Min(Math.Max(0, matches.Count - 1), cursorIdx + visible); continue; }
+
+                if (k.Key == ConsoleKey.Spacebar && matches.Count > 0)
+                {
+                    string target = matches[cursorIdx];
+                    if (!existing.Contains(target))
+                    {
+                        if (selected.Contains(target)) selected.Remove(target);
+                        else selected.Add(target);
+                    }
+                    continue;
+                }
+                if ((k.Modifiers & ConsoleModifiers.Control) != 0 && k.Key == ConsoleKey.A)
+                {
+                    for (int i = 0; i < matches.Count; i++)
+                    {
+                        if (!existing.Contains(matches[i])) selected.Add(matches[i]);
+                    }
+                    continue;
+                }
+                if (k.Key == ConsoleKey.F2)
+                {
+                    string filePath = PromptText(sb, "Path to .txt or .csv Member State List", "");
+                    if (!string.IsNullOrEmpty(filePath))
+                    {
+                        try
+                        {
+                            List<string> imported = Persistence.ImportDelegationsFromFile(filePath);
+                            int count = AddDelegationsBatch(state, imported);
+                            ui.StatusNotice = "Imported " + count + " delegations from file.";
+                            return;
+                        }
+                        catch (Exception ex)
+                        {
+                            ui.StatusNotice = Calculations.Truncate(ex.Message, 32);
+                        }
+                    }
+                    continue;
+                }
+                if (k.Key == ConsoleKey.Enter)
+                {
+                    if (selected.Count > 0)
+                    {
+                        int count = AddDelegationsBatch(state, selected);
+                        ui.StatusNotice = "Imported " + count + " Member States.";
+                    }
+                    return;
+                }
+                if (k.Key == ConsoleKey.Backspace)
+                {
+                    if (query.Length > 0) { query.Remove(query.Length - 1, 1); cursorIdx = 0; scroll = 0; }
+                }
+                else if (!char.IsControl(k.KeyChar))
+                {
+                    query.Append(k.KeyChar);
+                    cursorIdx = 0;
+                    scroll = 0;
+                }
+            }
         }
 
         private static string PromptText(ScreenBuffer sb, string prompt, string initialValue)

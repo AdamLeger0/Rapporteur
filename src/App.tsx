@@ -206,17 +206,26 @@ const MainConsoleApp: React.FC = () => {
     pushSyncNow(true);
   }, [pushSyncNow]);
 
-  // Alt+P launches/focuses the second screen & opens Display Controls
+  // Alt+P launches/focuses the second screen & opens Display Controls; Ctrl+Z reverts last action
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey && e.key.toLowerCase() === 'p') {
         e.preventDefault();
         void handleLaunchSecondScreen();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        const target = e.target as HTMLElement | null;
+        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+        if (store.canUndo) {
+          e.preventDefault();
+          store.undo();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handleLaunchSecondScreen]);
+  }, [handleLaunchSecondScreen, store]);
 
   const handleResolutionTimerSync = useCallback(
     (t: Omit<LiveSpeakerTimerState, 'tab'>) => {
@@ -269,6 +278,9 @@ const MainConsoleApp: React.FC = () => {
         state={state}
         activeTab={activeTab}
         projectorConnected={projectorConnected}
+        canUndo={store.canUndo}
+        undoCount={store.undoCount}
+        onUndo={store.undo}
         onSelectTab={setActiveTab}
         onToggleTheme={store.toggleTheme}
         onToggleSound={store.toggleSound}
@@ -295,6 +307,7 @@ const MainConsoleApp: React.FC = () => {
             onSetVote={store.setDelegationVote}
             onToggleP5={store.toggleDelegationP5}
             onAddDelegation={store.addDelegation}
+            onAddDelegationsBatch={store.addDelegationsBatch}
             onRemoveDelegation={store.removeDelegation}
             onResetVotes={store.resetAllVotes}
             onRecordVote={store.recordCurrentVote}
@@ -322,7 +335,12 @@ const MainConsoleApp: React.FC = () => {
             onCallSpeaker={(stance, id) =>
               store.callStanceSpeaker('resolutionList', stance, id)
             }
-            onFinishSpeaker={() => store.finishStanceSpeaker('resolutionList')}
+            onFinishSpeaker={(yieldNote) =>
+              store.finishStanceSpeaker('resolutionList', yieldNote)
+            }
+            onYieldToDelegate={(target, yieldNote) =>
+              store.yieldStanceSpeakerToDelegate('resolutionList', target, yieldNote)
+            }
             onChangePoisUsed={(pois) => store.setStancePoisUsed('resolutionList', pois)}
             onClearAll={() => store.clearStanceList('resolutionList')}
             onTimerSync={handleResolutionTimerSync}
@@ -347,7 +365,12 @@ const MainConsoleApp: React.FC = () => {
             onCallSpeaker={(stance, id) =>
               store.callStanceSpeaker('amendmentList', stance, id)
             }
-            onFinishSpeaker={() => store.finishStanceSpeaker('amendmentList')}
+            onFinishSpeaker={(yieldNote) =>
+              store.finishStanceSpeaker('amendmentList', yieldNote)
+            }
+            onYieldToDelegate={(target, yieldNote) =>
+              store.yieldStanceSpeakerToDelegate('amendmentList', target, yieldNote)
+            }
             onChangePoisUsed={(pois) => store.setStancePoisUsed('amendmentList', pois)}
             onClearAll={() => store.clearStanceList('amendmentList')}
             onTimerSync={handleAmendmentTimerSync}
@@ -365,7 +388,10 @@ const MainConsoleApp: React.FC = () => {
             onRemoveSpeaker={store.removeGeneralSpeakersEntry}
             onMoveSpeaker={store.moveGeneralSpeakersEntry}
             onCallSpeaker={store.callGeneralSpeakersEntry}
-            onFinishSpeaker={store.finishGeneralSpeakersEntry}
+            onFinishSpeaker={(yieldNote) => store.finishGeneralSpeakersEntry(yieldNote)}
+            onYieldToDelegate={(target, yieldNote) =>
+              store.yieldGeneralSpeakerToDelegate(target, yieldNote)
+            }
             onChangePoisUsed={store.setGeneralSpeakersPoisUsed}
             onClearAll={store.clearGeneralSpeakersList}
             onToggleP5Veto={store.setEnableP5Veto}
@@ -382,6 +408,7 @@ const MainConsoleApp: React.FC = () => {
             onAddMotion={store.addMotion}
             onSetMotionStatus={store.setMotionStatus}
             onRemoveMotion={store.removeMotion}
+            onClearDecidedMotions={store.clearDecidedMotions}
             onClearMotions={store.clearMotions}
             onCaucusSync={setCaucusTimer}
           />

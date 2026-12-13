@@ -41,6 +41,16 @@ namespace RapporteurDos
             return null;
         }
 
+        public static string SerializeState(CommitteeDosState state)
+        {
+            return Serializer.Serialize(state);
+        }
+
+        public static CommitteeDosState DeserializeState(string json)
+        {
+            return Serializer.Deserialize<CommitteeDosState>(json);
+        }
+
         public static void SaveState(CommitteeDosState state)
         {
             try
@@ -141,6 +151,38 @@ namespace RapporteurDos
 
             File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
             return path;
+        }
+
+        public static System.Collections.Generic.List<string> ImportDelegationsFromFile(string filePath)
+        {
+            System.Collections.Generic.List<string> names = new System.Collections.Generic.List<string>();
+            if (string.IsNullOrEmpty(filePath)) return names;
+            string cleanedPath = filePath.Trim().Trim('"');
+            if (!File.Exists(cleanedPath))
+            {
+                throw new FileNotFoundException("File not found: " + cleanedPath);
+            }
+            string[] lines = File.ReadAllLines(cleanedPath, Encoding.UTF8);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].Trim();
+                if (string.IsNullOrEmpty(line)) continue;
+                // If CSV, take first column
+                int commaIdx = line.IndexOf(',');
+                if (commaIdx >= 0)
+                {
+                    line = line.Substring(0, commaIdx).Trim().Trim('"');
+                }
+                if (string.IsNullOrEmpty(line)) continue;
+                if (string.Equals(line, "Member State", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(line, "Country", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(line, "Delegation", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                names.Add(Presets.NormalizeMemberStateName(line));
+            }
+            return names;
         }
 
         private static string MakeSafeFilename(string name)

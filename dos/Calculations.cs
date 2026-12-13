@@ -192,6 +192,12 @@ namespace RapporteurDos
             return res;
         }
 
+        public static int MotionRank(MotionItem m)
+        {
+            if (m != null && m.CustomDisruptiveness > 0) return m.CustomDisruptiveness;
+            return MotionRank(m != null ? m.Type : MotionType.Custom);
+        }
+
         public static int MotionRank(MotionType t)
         {
             switch (t)
@@ -211,13 +217,63 @@ namespace RapporteurDos
             List<MotionItem> copy = new List<MotionItem>(motions);
             copy.Sort(delegate(MotionItem a, MotionItem b)
             {
-                int rankDiff = MotionRank(b.Type) - MotionRank(a.Type);
+                int rankDiff = MotionRank(b) - MotionRank(a);
                 if (rankDiff != 0) return rankDiff;
                 int totalDiff = b.TotalSeconds - a.TotalSeconds;
                 if (totalDiff != 0) return totalDiff;
                 return a.CreatedOrder.CompareTo(b.CreatedOrder);
             });
             return copy;
+        }
+
+        public static int ParseTimeInput(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return 0;
+            string str = raw.Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(str)) return 0;
+
+            int colonIdx = str.IndexOf(':');
+            if (colonIdx > 0)
+            {
+                int mins;
+                int secs;
+                if (int.TryParse(str.Substring(0, colonIdx).Trim(), out mins) &&
+                    int.TryParse(str.Substring(colonIdx + 1).Trim(), out secs))
+                {
+                    return Math.Max(0, mins * 60 + secs);
+                }
+            }
+
+            int mIdx = str.IndexOf('m');
+            if (mIdx > 0)
+            {
+                int mins = 0;
+                int secs = 0;
+                string minPart = ExtractDigits(str.Substring(0, mIdx));
+                int.TryParse(minPart, out mins);
+                string rest = str.Substring(mIdx + 1);
+                string secPart = ExtractDigits(rest);
+                if (!string.IsNullOrEmpty(secPart)) int.TryParse(secPart, out secs);
+                if (mins > 0 || secs > 0) return Math.Max(0, mins * 60 + secs);
+            }
+
+            string digits = ExtractDigits(str);
+            int plainSecs;
+            if (!string.IsNullOrEmpty(digits) && int.TryParse(digits, out plainSecs))
+            {
+                return Math.Max(0, plainSecs);
+            }
+            return 0;
+        }
+
+        private static string ExtractDigits(string s)
+        {
+            string res = "";
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (char.IsDigit(s[i])) res += s[i];
+            }
+            return res;
         }
 
         public static string FormatTime(int totalSeconds)
