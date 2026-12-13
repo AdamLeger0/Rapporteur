@@ -15,7 +15,11 @@ import {
   DEFAULT_PROJECTOR_CONFIG,
 } from '../data/presets';
 import { normalizeMemberStateName } from '../data/unMemberStates';
-import { calculateVoteTallies, createId } from '../utils/calculations';
+import {
+  calculateVoteTallies,
+  createId,
+  getNextRotationStanceAfter,
+} from '../utils/calculations';
 
 const STORAGE_KEY = 'rapporteur_wumun_state_v2';
 const MAX_UNDO_HISTORY = 40;
@@ -475,6 +479,7 @@ export function useCommitteeStore() {
               stance,
               poisUsed: 0,
             },
+            nextRotationStance: getNextRotationStanceAfter(stance),
           },
         };
       });
@@ -578,6 +583,7 @@ export function useCommitteeStore() {
           againstList: [],
           toList: [],
           activeSpeaker: null,
+          nextRotationStance: 'for',
         },
       }));
     },

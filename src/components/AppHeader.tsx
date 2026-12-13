@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   FileSpreadsheet,
+  FileText,
   Gavel,
   Globe2,
   ListChecks,
@@ -32,6 +33,7 @@ interface AppHeaderProps {
   onOpenDisplayControls: () => void;
   onOpenSettings: () => void;
   onExportExcel: () => void;
+  onExportMinutes: () => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -48,6 +50,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onOpenDisplayControls,
   onOpenSettings,
   onExportExcel,
+  onExportMinutes,
 }) => {
   const attendance = countAttendance(state.delegations);
   const resCount =
@@ -150,6 +153,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           >
             <SlidersHorizontal size={15} />
             <span>Display Controls</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn"
+            onClick={onExportMinutes}
+            title="Download session minutes (.txt) to Downloads folder"
+          >
+            <FileText size={15} />
+            <span>Minutes .txt</span>
           </button>
 
           <button

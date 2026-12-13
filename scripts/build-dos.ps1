@@ -4,6 +4,7 @@ $rootDir = Split-Path -Parent $PSScriptRoot
 $dosDir = Join-Path $rootDir 'dos'
 $outDir = Join-Path $rootDir 'dist-exe'
 $outExe = Join-Path $outDir 'Rapporteur-DOS.exe'
+$oldExe = Join-Path $outDir 'Rapporteur-DOS.old.exe'
 
 $cscCandidates = @(
   'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
@@ -16,6 +17,18 @@ if (-not $csc) {
 }
 
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+if (Test-Path $oldExe) {
+  Remove-Item -Force $oldExe -ErrorAction SilentlyContinue
+}
+if (Test-Path $outExe) {
+  try {
+    Remove-Item -Force $outExe -ErrorAction Stop
+  } catch {
+    # If Rapporteur-DOS.exe is currently running, rename it out of the way on NTFS
+    Rename-Item -Path $outExe -NewName 'Rapporteur-DOS.old.exe' -Force -ErrorAction SilentlyContinue
+  }
+}
 
 $sources = Get-ChildItem -Path $dosDir -Filter '*.cs' | ForEach-Object { $_.FullName }
 if (-not $sources -or $sources.Count -eq 0) {

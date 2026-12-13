@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, Clock, HelpCircle, Minus, Plus, Users } from 'lucide-react';
 import { ActiveTab, CommitteeState } from '../types/mun';
 import {
-  calculateSimpleMajority,
-  calculateTwoThirds,
+  calculateVoteTallies,
   countAttendance,
   formatTime,
   parseTimeInput,
@@ -33,8 +32,13 @@ export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
   onChangeSpeakerTime,
 }) => {
   const attendance = countAttendance(state.delegations);
-  const simpleMajority = calculateSimpleMajority(attendance.totalPresent);
-  const twoThirds = calculateTwoThirds(attendance.totalPresent);
+  const tally = calculateVoteTallies(
+    state.delegations,
+    state.importantQuestion,
+    state.enableP5Veto
+  );
+  const simpleMajority = tally.simpleMajority;
+  const twoThirds = tally.twoThirds;
 
   const currentPoi =
     activeTab === 'resolution-speakers'
@@ -81,17 +85,21 @@ export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
       <div className={`ledger-cell ${!state.importantQuestion ? 'is-highlighted' : ''}`}>
         <span className="ledger-label">Simple Majority</span>
         <span className="ledger-value tabular-nums">{simpleMajority}</span>
-        <span className="ledger-sub">
-          {!state.importantQuestion ? 'Active threshold' : 'Procedural votes'}
-        </span>
+        {tally.totalAbstain > 0 && (
+          <span className="ledger-sub tabular-nums">
+            Voting base: {tally.effectiveVoting} (-{tally.totalAbstain} abs)
+          </span>
+        )}
       </div>
 
       <div className={`ledger-cell ${state.importantQuestion ? 'is-iq-active' : ''}`}>
         <span className="ledger-label">2/3rd Majority</span>
         <span className="ledger-value tabular-nums">{twoThirds}</span>
-        <span className="ledger-sub">
-          {state.importantQuestion ? 'Active (IQ)' : 'If IQ invoked'}
-        </span>
+        {tally.totalAbstain > 0 && (
+          <span className="ledger-sub tabular-nums">
+            Voting base: {tally.effectiveVoting} (-{tally.totalAbstain} abs)
+          </span>
+        )}
       </div>
 
       <div className={`ledger-cell ${state.importantQuestion ? 'is-iq-active' : ''}`}>
@@ -105,10 +113,9 @@ export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
             className={`btn btn--sm ${state.importantQuestion ? 'btn--warning' : ''}`}
             onClick={onToggleIQ}
           >
-            {state.importantQuestion ? 'YES — 2/3rd Req.' : 'NO — Simple Maj.'}
+            {state.importantQuestion ? 'YES — 2/3rd' : 'NO — Majority'}
           </button>
         </div>
-        <span className="ledger-sub">Click to toggle IQ</span>
       </div>
 
       <div className="ledger-cell">
@@ -138,7 +145,6 @@ export const HighlightsPanel: React.FC<HighlightsPanelProps> = ({
             <Plus size={13} />
           </button>
         </div>
-        <span className="ledger-sub">For active tab</span>
       </div>
 
       <div className="ledger-cell">

@@ -124,6 +124,7 @@ namespace RapporteurDos
         public List<SpeakerEntry> ToList { get; set; }
         public List<StanceSpokenEntry> SpokenHistory { get; set; }
         public ActiveStanceSpeaker ActiveSpeaker { get; set; }
+        public SpeakerStance NextRotationStance { get; set; }
 
         public StanceListState()
         {
@@ -132,6 +133,7 @@ namespace RapporteurDos
             AgainstList = new List<SpeakerEntry>();
             ToList = new List<SpeakerEntry>();
             SpokenHistory = new List<StanceSpokenEntry>();
+            NextRotationStance = SpeakerStance.For;
         }
     }
 
@@ -235,6 +237,20 @@ namespace RapporteurDos
         public bool CaucusSpeakerRunning { get; set; }
     }
 
+    public class MinuteEntry
+    {
+        public string Timestamp { get; set; }
+        public string Category { get; set; }
+        public string Detail { get; set; }
+
+        public MinuteEntry()
+        {
+            Timestamp = "";
+            Category = "";
+            Detail = "";
+        }
+    }
+
     public class CommitteeDosState
     {
         public string CommitteeName { get; set; }
@@ -252,6 +268,7 @@ namespace RapporteurDos
         public GslState GeneralSpeakersList { get; set; }
         public List<MotionItem> Motions { get; set; }
         public List<VoteRecord> VoteHistory { get; set; }
+        public List<MinuteEntry> SessionMinutes { get; set; }
         public ProjectorDosConfig Projector { get; set; }
         public LiveTimerDto Live { get; set; }
 
@@ -268,6 +285,7 @@ namespace RapporteurDos
             GeneralSpeakersList = new GslState();
             Motions = new List<MotionItem>();
             VoteHistory = new List<VoteRecord>();
+            SessionMinutes = new List<MinuteEntry>();
             Projector = new ProjectorDosConfig();
             Live = new LiveTimerDto();
         }

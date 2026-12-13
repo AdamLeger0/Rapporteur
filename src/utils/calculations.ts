@@ -1,4 +1,11 @@
-import { Delegation, MotionItem, MotionType, VoteChoice } from '../types/mun';
+import {
+  Delegation,
+  MotionItem,
+  MotionType,
+  SpeakerStance,
+  StanceSpeakersListState,
+  VoteChoice,
+} from '../types/mun';
 
 export interface AttendanceCounts {
   presentOnly: number;
@@ -9,6 +16,7 @@ export interface AttendanceCounts {
 
 export interface VoteTallyResult {
   totalPresent: number;
+  effectiveVoting: number;
   simpleMajority: number;
   twoThirds: number;
   requiredToPass: number;
@@ -84,9 +92,6 @@ export function calculateVoteTallies(
 ): VoteTallyResult {
   const attendance = countAttendance(delegations);
   const totalPresent = attendance.totalPresent;
-  const simpleMajority = calculateSimpleMajority(totalPresent);
-  const twoThirds = calculateTwoThirds(totalPresent);
-  const requiredToPass = importantQuestion ? twoThirds : simpleMajority;
 
   let totalFor = 0;
   let totalAgainst = 0;
@@ -126,6 +131,12 @@ export function calculateVoteTallies(
     }
   }
 
+  // Abstentions are excluded from the voting pool, reducing required majorities
+  const effectiveVoting = Math.max(0, totalPresent - totalAbstain);
+  const simpleMajority = calculateSimpleMajority(effectiveVoting);
+  const twoThirds = calculateTwoThirds(effectiveVoting);
+  const requiredToPass = importantQuestion ? twoThirds : simpleMajority;
+
   const totalCast = totalFor + totalAgainst + totalAbstain;
   const eligibleToVote = totalPresent;
 
@@ -136,7 +147,7 @@ export function calculateVoteTallies(
     outcome = 'vetoed';
   } else if (remainingToVote > 0 || totalPass > 0) {
     outcome = 'in_progress';
-  } else if (totalFor >= requiredToPass) {
+  } else if (effectiveVoting > 0 && totalFor >= requiredToPass) {
     outcome = 'passed';
   } else {
     outcome = 'failed';
@@ -144,6 +155,7 @@ export function calculateVoteTallies(
 
   return {
     totalPresent,
+    effectiveVoting,
     simpleMajority,
     twoThirds,
     requiredToPass,
@@ -158,6 +170,32 @@ export function calculateVoteTallies(
     vetoedBy,
     outcome,
   };
+}
+
+const STANCE_ROTATION: SpeakerStance[] = ['for', 'against', 'to'];
+
+export function getNextRotationStanceAfter(stance: SpeakerStance): SpeakerStance {
+  const idx = STANCE_ROTATION.indexOf(stance);
+  return STANCE_ROTATION[(idx + 1) % STANCE_ROTATION.length];
+}
+
+export function resolveNextStanceInRotation(
+  list: Pick<StanceSpeakersListState, 'forList' | 'againstList' | 'toList' | 'nextRotationStance'>
+): SpeakerStance | null {
+  const start = list.nextRotationStance ?? 'for';
+  const startIdx = Math.max(0, STANCE_ROTATION.indexOf(start));
+  const listsByStance: Record<SpeakerStance, number> = {
+    for: list.forList.length,
+    against: list.againstList.length,
+    to: list.toList.length,
+  };
+  for (let offset = 0; offset < STANCE_ROTATION.length; offset++) {
+    const candidate = STANCE_ROTATION[(startIdx + offset) % STANCE_ROTATION.length];
+    if (listsByStance[candidate] > 0) {
+      return candidate;
+    }
+  }
+  return null;
 }
 
 export function formatTime(totalSeconds: number): string {

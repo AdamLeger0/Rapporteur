@@ -18,8 +18,12 @@ namespace RapporteurDos
         public int GslIdx { get; set; }
         public int MotionIdx { get; set; }
 
-        public string ActiveModal { get; set; } // "", "HELP", "SETUP", "PROJ", "ADD_DEL", "ADD_SPK", "ADD_MOT", "LOG_VOTE"
+        public string ActiveModal { get; set; } // "", "HELP", "SETUP", "PROJ", "EXPORT_DONE"
         public string StatusNotice { get; set; }
+        public string LastExportKind { get; set; }
+        public string LastExportPath { get; set; }
+        public string LastExportTime { get; set; }
+        public int LastExportEvents { get; set; }
 
         // Timer states
         public int ResRemaining { get; set; }
@@ -45,25 +49,57 @@ namespace RapporteurDos
             StanceIdx = new int[3];
             ActiveModal = "";
             StatusNotice = "Ready.";
+            LastExportKind = "";
+            LastExportPath = "";
+            LastExportTime = "";
         }
     }
 
     public static class Views
     {
+        private const int MaxRecentSpokenDisplay = 5;
+
+        private static ConsoleColor QueueCursorFg(DosPalette pal)
+        {
+            return pal.CanvasBg == ConsoleColor.Black ? ConsoleColor.White : ConsoleColor.Yellow;
+        }
+
+        private static ConsoleColor QueueCursorBg(DosPalette pal)
+        {
+            return pal.CanvasBg == ConsoleColor.Black ? ConsoleColor.DarkGray : ConsoleColor.Black;
+        }
+
+        private static void StanceBannerColors(SpeakerStance stance, out ConsoleColor fg, out ConsoleColor bg)
+        {
+            if (stance == SpeakerStance.For)
+            {
+                fg = ConsoleColor.Black;
+                bg = ConsoleColor.Green;
+            }
+            else if (stance == SpeakerStance.Against)
+            {
+                fg = ConsoleColor.White;
+                bg = ConsoleColor.DarkRed;
+            }
+            else
+            {
+                fg = ConsoleColor.Black;
+                bg = ConsoleColor.Yellow;
+            }
+        }
+
         public static void RenderSplash(ScreenBuffer sb, bool hasSaved)
         {
             sb.Clear();
             DosPalette pal = sb.Palette;
             int w = sb.Width;
             int h = sb.Height;
+            string dateTimeTitle = " " + DateTime.Now.ToString("ddd MMM dd, yyyy  HH:mm:ss") + " ";
 
-            sb.DrawBox(1, 0, w - 2, h, " UNITED NATIONS MODEL CONFERENCE // DOS TERMINAL EDITION ", pal.UnBlueFg, pal.CanvasBg, true, false);
+            sb.DrawBox(1, 0, w - 2, h, dateTimeTitle, pal.UnBlueFg, pal.CanvasBg, true, false);
 
             int y = 2;
-            for (int i = 0; i < AsciiArt.UnEmblem.Length; i++)
-            {
-                sb.DrawCentered(2, y + i, w - 4, AsciiArt.UnEmblem[i], pal.UnBlueFg, pal.CanvasBg);
-            }
+            AsciiArt.DrawUnEmblem(sb, 2, y, w - 4);
             y += AsciiArt.UnEmblem.Length + 1;
 
             for (int i = 0; i < AsciiArt.RapporteurBanner.Length; i++)
@@ -72,27 +108,31 @@ namespace RapporteurDos
             }
             y += AsciiArt.RapporteurBanner.Length + 1;
 
-            sb.DrawCentered(2, y, w - 4, "PARLIAMENTARY CHAIRING & COMMITTEE CONSOLE  [MS-DOS / CMD INTERFACE]", pal.UnBlueFg, pal.CanvasBg);
-            y += 2;
-
-            int boxW = Math.Min(74, w - 8);
+            int boxW = Math.Min(82, w - 8);
             int boxX = (w - boxW) / 2;
-            int boxH = Math.Min(11, h - y - 2);
-            if (boxH >= 7)
+            int boxH = Math.Min(11, h - y - 1);
+            if (boxH >= 8)
             {
-                sb.DrawBox(boxX, y, boxW, boxH, "SELECT COMMITTEE TO INITIALIZE", pal.BorderFg, pal.PanelBg, false, true);
-                sb.DrawText(boxX + 3, y + 2, "[Enter]  Blank Committee (Start Empty)", pal.TextFg, pal.PanelBg);
-                sb.DrawText(boxX + 3, y + 3, "[A]      General Assembly (193 Member States, 60s GSL)", pal.TextFg, pal.PanelBg);
-                sb.DrawText(boxX + 3, y + 4, "[B]      Social Humanitarian - SOCHUM (24 Member States)", pal.TextFg, pal.PanelBg);
-                sb.DrawText(boxX + 3, y + 5, "[C]      Legal Committee - Sixth Comm. (24 Member States)", pal.TextFg, pal.PanelBg);
-                sb.DrawText(boxX + 3, y + 6, "[D]      Security Council (15 Members, P5 Veto Enabled)", pal.ToFg, pal.PanelBg);
-                if (hasSaved && boxH >= 9)
+                sb.DrawBox(boxX, y, boxW, boxH, "WUMUN 51", pal.BorderFg, pal.PanelBg, false, true);
+                sb.DrawText(boxX + 3, y + 1, "[Enter] Blank Committee", pal.UnBlueFg, pal.PanelBg);
+                sb.DrawText(boxX + 3, y + 3, "[1] General Assembly (80)", pal.TextFg, pal.PanelBg);
+                sb.DrawText(boxX + 3, y + 4, "[2] Legal Committee (80)", pal.TextFg, pal.PanelBg);
+                sb.DrawText(boxX + 3, y + 5, "[3] Political & Security (80)", pal.TextFg, pal.PanelBg);
+                sb.DrawText(boxX + 3, y + 6, "[4] Social & Humanitarian (80)", pal.TextFg, pal.PanelBg);
+                sb.DrawText(boxX + 3, y + 7, "[5] Security Council (15, P5)", pal.ToFg, pal.PanelBg);
+
+                int col2X = boxX + (boxW / 2) + 1;
+                sb.DrawText(col2X, y + 3, "[6] UNCCD (40)", pal.TextFg, pal.PanelBg);
+                sb.DrawText(col2X, y + 4, "[7] COPUOS (38)", pal.TextFg, pal.PanelBg);
+                sb.DrawText(col2X, y + 5, "[8] IMO (40)", pal.TextFg, pal.PanelBg);
+                sb.DrawText(col2X, y + 6, "[9] ICJ (15)", pal.TextFg, pal.PanelBg);
+                if (hasSaved)
                 {
-                    sb.DrawText(boxX + 3, y + 7, "[R]      Resume Last Saved Session", pal.ForFg, pal.PanelBg);
+                    sb.DrawText(col2X, y + 7, "[R] Resume Saved", pal.ForFg, pal.PanelBg);
                 }
                 if (boxH >= 10)
                 {
-                    sb.DrawText(boxX + 3, y + 8, "[F8]     Toggle Theme   |   [Q] Quit", pal.MutedFg, pal.PanelBg);
+                    sb.DrawText(boxX + 3, y + 9, "F8: Theme   Q: Quit", pal.MutedFg, pal.PanelBg);
                 }
             }
         }
@@ -141,16 +181,16 @@ namespace RapporteurDos
 
             // 2. Persistent Quorum & Debate Ledger Strip (Rows 1..3)
             AttendanceCounts att = Calculations.CountAttendance(state.Delegations);
-            int maj = Calculations.CalculateSimpleMajority(att.TotalPresent);
-            int twoThirds = Calculations.CalculateTwoThirds(att.TotalPresent);
+            VoteTallyResult ledgerTally = Calculations.CalculateVoteTallies(state);
             int curPoi = GetActivePoi(state, ui.ActiveTab);
             int curTime = GetActiveSpeakerTime(state, ui.ActiveTab);
 
-            sb.DrawBox(0, 1, w, 3, state.CommitteeName + " — " + state.SessionLabel, pal.UnBlueFg, pal.PanelBg, true, false);
+            sb.DrawBox(0, 1, w, 3, state.CommitteeName + " | " + DateTime.Now.ToString("HH:mm:ss"), pal.UnBlueFg, pal.PanelBg, true, false);
+            string absNote = ledgerTally.TotalAbstain > 0 ? " (-" + ledgerTally.TotalAbstain + "A)" : "";
             string ledger =
-                " PRESENT: " + att.TotalPresent + " (" + att.PresentOnly + "P/" + att.PresentAndVoting + "PV)" +
-                "  |  MAJ: " + maj +
-                "  |  2/3: " + twoThirds +
+                " PRESENT: " + att.TotalPresent + " (" + att.PresentOnly + "P/" + att.PresentAndVoting + "PV)" + absNote +
+                "  |  MAJ: " + ledgerTally.SimpleMajority +
+                "  |  2/3: " + ledgerTally.TwoThirds +
                 "  |  IQ: " + (state.ImportantQuestion ? "YES (2/3)" : "NO (MAJ) ") +
                 "  |  POI: " + curPoi +
                 "  |  TIME: " + Calculations.FormatTime(curTime);
@@ -205,14 +245,11 @@ namespace RapporteurDos
 
             if (state.Delegations.Count == 0)
             {
-                int cy = top + 3;
-                sb.DrawText(3, cy, "BLANK COMMITTEE — NO DELEGATIONS YET", pal.UnBlueFg, pal.PanelBg);
-                sb.DrawText(3, cy + 2, "Press [+] to add a Member State, [M] to import from 193 UN states, or pick a preset:", pal.TextFg, pal.PanelBg);
-                sb.DrawText(3, cy + 4, "  [A] General Assembly (193 Member States)", pal.TextFg, pal.PanelBg);
-                sb.DrawText(3, cy + 5, "  [B] Social Humanitarian (24)", pal.TextFg, pal.PanelBg);
-                sb.DrawText(3, cy + 6, "  [C] Legal Committee (24)", pal.TextFg, pal.PanelBg);
-                sb.DrawText(3, cy + 7, "  [D] Security Council (15, P5 Veto)", pal.ToFg, pal.PanelBg);
-                sb.DrawText(3, cy + 8, "  [M] Open 193-State Directory / File Importer", pal.ForFg, pal.PanelBg);
+                int cy = top + 2;
+                sb.DrawText(3, cy, "NO DELEGATIONS", pal.UnBlueFg, pal.PanelBg);
+                sb.DrawText(3, cy + 2, "[1] GA (80)   [2] Legal (80)   [3] PolSec (80)   [4] SocHum (80)", pal.TextFg, pal.PanelBg);
+                sb.DrawText(3, cy + 3, "[5] SC (15)   [6] UNCCD (40)   [7] COPUOS (38)   [8] IMO (40)   [9] ICJ (15)", pal.TextFg, pal.PanelBg);
+                sb.DrawText(3, cy + 5, "[+] Add State   [M] Import Directory / File", pal.ForFg, pal.PanelBg);
             }
             else
             {
@@ -292,12 +329,12 @@ namespace RapporteurDos
 
             sb.DrawText(leftW + 2, top + 2, "For:     " + tally.TotalFor, pal.ForFg, pal.PanelBg);
             sb.DrawText(leftW + 2, top + 3, "Against: " + tally.TotalAgainst, pal.AgainstFg, pal.PanelBg);
-            sb.DrawText(leftW + 2, top + 4, "Abstain: " + tally.TotalAbstain, pal.ToFg, pal.PanelBg);
+            sb.DrawText(leftW + 2, top + 4, "Abstain: " + tally.TotalAbstain + (tally.TotalAbstain > 0 ? " (Voting:" + tally.EffectiveVoting + ")" : ""), pal.ToFg, pal.PanelBg);
             sb.DrawText(leftW + 2, top + 5, "Cast:    " + tally.TotalCast + "   Req: " + tally.RequiredToPass, pal.TextFg, pal.PanelBg);
 
             if (tallyH >= 8)
             {
-                sb.DrawProgressBar(leftW + 2, top + 6, rightW - 4, tally.TotalFor, tally.RequiredToPass, pal.ForFg, pal.MutedFg, pal.PanelBg);
+                sb.DrawProgressBar(leftW + 2, top + 6, rightW - 4, tally.TotalFor, Math.Max(1, tally.RequiredToPass), pal.ForFg, pal.MutedFg, pal.PanelBg);
             }
             if (tallyH >= 10)
             {
@@ -354,11 +391,21 @@ namespace RapporteurDos
             int timerH = 5;
             sb.DrawBox(0, top, w, timerH, list.Title.ToUpperInvariant() + " — FLOOR TIMER", pal.UnBlueFg, pal.PanelBg, false, false);
 
-            string spkName = list.ActiveSpeaker != null ? list.ActiveSpeaker.DelegationName + " [" + list.ActiveSpeaker.Stance.ToString().ToUpperInvariant() + "]" : "(Floor Open — select a queue and press Enter)";
-            ConsoleColor spkFg = list.ActiveSpeaker == null ? pal.MutedFg
-                : list.ActiveSpeaker.Stance == SpeakerStance.For ? pal.ForFg
-                : list.ActiveSpeaker.Stance == SpeakerStance.Against ? pal.AgainstFg : pal.ToFg;
-            sb.DrawText(2, top + 1, Calculations.Truncate("SPEAKER: " + spkName, w - 26), spkFg, pal.PanelBg);
+            int spkBarW = Math.Max(20, w - 24);
+            if (list.ActiveSpeaker != null)
+            {
+                ConsoleColor sFg;
+                ConsoleColor sBg;
+                StanceBannerColors(list.ActiveSpeaker.Stance, out sFg, out sBg);
+                string tag = running ? "SPEAKING" : "ON FLOOR";
+                string badge = " 0. [" + tag + " - " + list.ActiveSpeaker.Stance.ToString().ToUpperInvariant() + "] " + list.ActiveSpeaker.DelegationName + " ";
+                sb.FillRect(2, top + 1, spkBarW, 1, ' ', sFg, sBg);
+                sb.DrawText(2, top + 1, Calculations.Truncate(badge, spkBarW), sFg, sBg);
+            }
+            else
+            {
+                sb.DrawText(2, top + 1, Calculations.Truncate(" 0. [FLOOR OPEN] — select a queue and press Enter or N", spkBarW), pal.MutedFg, pal.PanelBg);
+            }
 
             string clock = Calculations.FormatTime(remaining) + (running ? " [RUN]" : " [PAUSED]");
             ConsoleColor clockFg = (remaining == 0 && list.SpeakerTimeSeconds > 0) ? pal.AgainstFg
@@ -371,14 +418,20 @@ namespace RapporteurDos
             sb.DrawText(2, top + 2, poiStr, pal.TextFg, pal.PanelBg);
             sb.DrawProgressBar(2, top + 3, w - 4, remaining, Math.Max(1, list.SpeakerTimeSeconds), clockFg, pal.MutedFg, pal.PanelBg);
 
-            // 3-Column Board (FOR | AGAINST | TO)
+            int recentH = height >= 15 ? 3 : 0;
             int boardTop = top + timerH;
-            int boardH = height - timerH;
+            int boardH = height - timerH - recentH;
             int colW = w / 3;
             int lastColW = w - (colW * 2);
 
             List<SpeakerEntry>[] cols = new List<SpeakerEntry>[] { list.ForList, list.AgainstList, list.ToList };
-            string[] titles = new string[] { "FOR (" + list.ForList.Count + ")", "AGAINST (" + list.AgainstList.Count + ")", "TO (" + list.ToList.Count + ")" };
+            int nextRotCol = Program.ResolveNextStanceColumn(list);
+            string[] titles = new string[]
+            {
+                "FOR (" + list.ForList.Count + ")" + (nextRotCol == 0 ? " [NEXT]" : ""),
+                "AGAINST (" + list.AgainstList.Count + ")" + (nextRotCol == 1 ? " [NEXT]" : ""),
+                "TO (" + list.ToList.Count + ")" + (nextRotCol == 2 ? " [NEXT]" : "")
+            };
             ConsoleColor[] colColors = new ConsoleColor[] { pal.ForFg, pal.AgainstFg, pal.ToFg };
 
             for (int c = 0; c < 3; c++)
@@ -388,27 +441,76 @@ namespace RapporteurDos
                 bool activeCol = ui.StanceCol == c;
                 sb.DrawBox(cx, boardTop, cw, boardH, titles[c], activeCol ? colColors[c] : pal.BorderFg, pal.PanelBg, activeCol, false);
 
+                bool hasFloorInCol = list.ActiveSpeaker != null && (int)list.ActiveSpeaker.Stance == c;
+                int queueStartRow = boardTop + 1;
+                if (hasFloorInCol && boardH >= 5)
+                {
+                    ConsoleColor fFg;
+                    ConsoleColor fBg;
+                    StanceBannerColors(list.ActiveSpeaker.Stance, out fFg, out fBg);
+                    sb.FillRect(cx + 1, boardTop + 1, cw - 2, 1, ' ', fFg, fBg);
+                    sb.DrawText(cx + 2, boardTop + 1, Calculations.Truncate("0. [UP] " + list.ActiveSpeaker.DelegationName, cw - 4), fFg, fBg);
+                    sb.DrawHLine(cx + 1, boardTop + 2, cw - 2, '─', pal.BorderFg, pal.PanelBg);
+                    string divLbl = " UP NEXT ";
+                    if (cw - 4 > divLbl.Length + 2)
+                    {
+                        sb.DrawText(cx + (cw - divLbl.Length) / 2, boardTop + 2, divLbl, pal.MutedFg, pal.PanelBg);
+                    }
+                    queueStartRow = boardTop + 3;
+                }
+
                 List<SpeakerEntry> items = cols[c];
+                int maxRows = Math.Max(1, (boardTop + boardH - 1) - queueStartRow);
                 if (items.Count == 0)
                 {
-                    sb.DrawText(cx + 2, boardTop + 2, "(empty)", pal.MutedFg, pal.PanelBg);
+                    if (queueStartRow < boardTop + boardH - 1)
+                    {
+                        sb.DrawText(cx + 2, queueStartRow, "(queue empty)", pal.MutedFg, pal.PanelBg);
+                    }
                 }
                 else
                 {
-                    int maxRows = Math.Max(1, boardH - 2);
                     int selIdx = ui.StanceIdx[c];
                     if (selIdx >= items.Count) selIdx = items.Count - 1;
                     if (selIdx < 0) selIdx = 0;
                     ui.StanceIdx[c] = selIdx;
 
-                    for (int r = 0; r < items.Count && r < maxRows; r++)
+                    int scroll = selIdx >= maxRows ? selIdx - maxRows + 1 : 0;
+                    for (int r = 0; r < maxRows && (scroll + r) < items.Count; r++)
                     {
-                        bool sel = activeCol && r == selIdx;
-                        ConsoleColor fg = sel ? pal.ActiveFg : pal.TextFg;
-                        ConsoleColor bg = sel ? pal.ActiveBg : pal.PanelBg;
-                        sb.FillRect(cx + 1, boardTop + 1 + r, cw - 2, 1, ' ', fg, bg);
-                        sb.DrawText(cx + 2, boardTop + 1 + r, Calculations.Truncate((r + 1) + ". " + items[r].DelegationName, cw - 4), fg, bg);
+                        int itemIdx = scroll + r;
+                        bool sel = activeCol && itemIdx == selIdx;
+                        ConsoleColor fg = sel ? QueueCursorFg(pal) : pal.TextFg;
+                        ConsoleColor bg = sel ? QueueCursorBg(pal) : pal.PanelBg;
+                        string prefix = sel ? "> " : "  ";
+                        string rowText = prefix + (itemIdx + 1) + ". " + items[itemIdx].DelegationName;
+                        sb.FillRect(cx + 1, queueStartRow + r, cw - 2, 1, ' ', fg, bg);
+                        sb.DrawText(cx + 2, queueStartRow + r, Calculations.Truncate(rowText, cw - 4), fg, bg);
                     }
+                }
+            }
+
+            if (recentH > 0)
+            {
+                int recentTop = boardTop + boardH;
+                sb.DrawBox(0, recentTop, w, recentH, "RECENTLY SPOKEN (LAST " + MaxRecentSpokenDisplay + ")  [H:Clear]  [Minutes: " + (state.SessionMinutes != null ? state.SessionMinutes.Count : 0) + " events]", pal.BorderFg, pal.PanelBg, false, false);
+                if (list.SpokenHistory == null || list.SpokenHistory.Count == 0)
+                {
+                    sb.DrawText(2, recentTop + 1, "(none yet — yields and speaker advances appear here)", pal.MutedFg, pal.PanelBg);
+                }
+                else
+                {
+                    System.Text.StringBuilder rsb = new System.Text.StringBuilder();
+                    int limit = Math.Min(MaxRecentSpokenDisplay, list.SpokenHistory.Count);
+                    for (int i = 0; i < limit; i++)
+                    {
+                        StanceSpokenEntry entry = list.SpokenHistory[i];
+                        if (i > 0) rsb.Append("  |  ");
+                        string stShort = entry.Stance == SpeakerStance.For ? "FOR" : (entry.Stance == SpeakerStance.Against ? "AG" : "TO");
+                        rsb.Append("[" + stShort + "] " + entry.DelegationName);
+                        if (!string.IsNullOrEmpty(entry.YieldNote)) rsb.Append(" (" + entry.YieldNote + ")");
+                    }
+                    sb.DrawText(2, recentTop + 1, Calculations.Truncate(rsb.ToString(), w - 4), pal.TextFg, pal.PanelBg);
                 }
             }
         }
@@ -422,8 +524,20 @@ namespace RapporteurDos
             int timerH = 5;
             sb.DrawBox(0, top, w, timerH, gsl.Title.ToUpperInvariant() + " — FLOOR TIMER", pal.UnBlueFg, pal.PanelBg, false, false);
 
-            string spkName = gsl.ActiveSpeaker != null ? gsl.ActiveSpeaker.DelegationName : "(Floor Open — press Enter or N to call next)";
-            sb.DrawText(2, top + 1, Calculations.Truncate("SPEAKER: " + spkName, w - 26), gsl.ActiveSpeaker != null ? pal.UnBlueFg : pal.MutedFg, pal.PanelBg);
+            int spkBarW = Math.Max(20, w - 24);
+            ConsoleColor activeFg = ConsoleColor.Black;
+            ConsoleColor activeBg = ui.GslRunning ? ConsoleColor.Green : ConsoleColor.Yellow;
+            if (gsl.ActiveSpeaker != null)
+            {
+                string tag = ui.GslRunning ? "SPEAKING" : "ON FLOOR";
+                string badge = " 0. [" + tag + "] " + gsl.ActiveSpeaker.DelegationName + " ";
+                sb.FillRect(2, top + 1, spkBarW, 1, ' ', activeFg, activeBg);
+                sb.DrawText(2, top + 1, Calculations.Truncate(badge, spkBarW), activeFg, activeBg);
+            }
+            else
+            {
+                sb.DrawText(2, top + 1, Calculations.Truncate(" 0. [FLOOR OPEN] — press Enter or N to call next speaker", spkBarW), pal.MutedFg, pal.PanelBg);
+            }
 
             string clock = Calculations.FormatTime(ui.GslRemaining) + (ui.GslRunning ? " [RUN]" : " [PAUSED]");
             ConsoleColor clockFg = (ui.GslRemaining == 0 && gsl.SpeakerTimeSeconds > 0) ? pal.AgainstFg
@@ -438,34 +552,87 @@ namespace RapporteurDos
 
             int boardTop = top + timerH;
             int boardH = height - timerH;
-            int rightW = Math.Min(38, w / 3);
+            int rightW = Math.Min(44, Math.Max(34, (w * 38) / 100));
             int leftW = w - rightW;
 
-            sb.DrawBox(0, boardTop, leftW, boardH, "GENERAL SPEAKER'S LIST (" + gsl.Queue.Count + ")", pal.UnBlueFg, pal.PanelBg, true, false);
-            if (gsl.Queue.Count == 0)
+            sb.DrawBox(0, boardTop, leftW, boardH, "GENERAL SPEAKER'S LIST (0=FLOOR, " + gsl.Queue.Count + " QUEUED)", pal.UnBlueFg, pal.PanelBg, true, false);
+
+            // Row 0 in list box: Always Person 0 (Active Speaker on floor)
+            if (gsl.ActiveSpeaker != null)
             {
-                sb.DrawText(3, boardTop + 2, "Queue empty. Press [+] to add a delegation.", pal.MutedFg, pal.PanelBg);
+                string tag = ui.GslRunning ? "SPEAKING" : "ON FLOOR";
+                string row0 = "0. [" + tag + "] " + gsl.ActiveSpeaker.DelegationName + " (" + Calculations.FormatTime(ui.GslRemaining) + ")";
+                sb.FillRect(1, boardTop + 1, leftW - 2, 1, ' ', activeFg, activeBg);
+                sb.DrawText(2, boardTop + 1, Calculations.Truncate(row0, leftW - 4), activeFg, activeBg);
             }
             else
             {
-                int maxRows = Math.Max(1, boardH - 2);
-                for (int i = 0; i < gsl.Queue.Count && i < maxRows; i++)
+                sb.DrawText(2, boardTop + 1, Calculations.Truncate("0. [FLOOR OPEN] — press Enter or N to call #1", leftW - 4), pal.MutedFg, pal.PanelBg);
+            }
+
+            // Row 1 divider separating Floor Speaker (0) from Up Next queue (1+)
+            int queueTop = boardTop + 2;
+            if (boardH >= 5)
+            {
+                sb.DrawHLine(1, boardTop + 2, leftW - 2, '─', pal.BorderFg, pal.PanelBg);
+                sb.DrawText(3, boardTop + 2, " UP NEXT IN QUEUE ", pal.MutedFg, pal.PanelBg);
+                queueTop = boardTop + 3;
+            }
+
+            if (gsl.Queue.Count == 0)
+            {
+                if (queueTop < boardTop + boardH - 1)
                 {
-                    bool sel = i == ui.GslIdx;
-                    ConsoleColor fg = sel ? pal.ActiveFg : pal.TextFg;
-                    ConsoleColor bg = sel ? pal.ActiveBg : pal.PanelBg;
-                    sb.FillRect(1, boardTop + 1 + i, leftW - 2, 1, ' ', fg, bg);
-                    sb.DrawText(2, boardTop + 1 + i, Calculations.Truncate((i + 1) + ". " + gsl.Queue[i].DelegationName, leftW - 4), fg, bg);
+                    sb.DrawText(3, queueTop, "Queue empty. Press [+] to add a delegation.", pal.MutedFg, pal.PanelBg);
+                }
+            }
+            else
+            {
+                int maxRows = Math.Max(1, (boardTop + boardH - 1) - queueTop);
+                int selIdx = Math.Max(0, Math.Min(ui.GslIdx, gsl.Queue.Count - 1));
+                ui.GslIdx = selIdx;
+                int scroll = selIdx >= maxRows ? selIdx - maxRows + 1 : 0;
+
+                for (int r = 0; r < maxRows && (scroll + r) < gsl.Queue.Count; r++)
+                {
+                    int i = scroll + r;
+                    bool sel = i == selIdx;
+                    ConsoleColor fg = sel ? QueueCursorFg(pal) : pal.TextFg;
+                    ConsoleColor bg = sel ? QueueCursorBg(pal) : pal.PanelBg;
+                    string prefix = sel ? "> " : "  ";
+                    string line = prefix + (i + 1) + ". " + gsl.Queue[i].DelegationName + (i == 0 ? "  [NEXT]" : "");
+                    sb.FillRect(1, queueTop + r, leftW - 2, 1, ' ', fg, bg);
+                    sb.DrawText(2, queueTop + r, Calculations.Truncate(line, leftW - 4), fg, bg);
                 }
             }
 
-            sb.DrawBox(leftW, boardTop, rightW, boardH, "PROCEDURAL & HISTORY", pal.BorderFg, pal.PanelBg, false, false);
-            sb.DrawText(leftW + 2, boardTop + 1, "P5 Veto Tracking: " + (state.EnableP5Veto ? "ON  [V to toggle]" : "OFF [V to toggle]"), state.EnableP5Veto ? pal.ToFg : pal.MutedFg, pal.PanelBg);
+            sb.DrawBox(leftW, boardTop, rightW, boardH, "PROCEDURAL & RECENTLY SPOKEN", pal.BorderFg, pal.PanelBg, false, false);
+            sb.DrawText(leftW + 2, boardTop + 1, "P5 Veto Tracking: " + (state.EnableP5Veto ? "ON  [V:Toggle]" : "OFF [V:Toggle]"), state.EnableP5Veto ? pal.ToFg : pal.MutedFg, pal.PanelBg);
             sb.DrawHLine(leftW + 1, boardTop + 2, rightW - 2, '─', pal.BorderFg, pal.PanelBg);
-            sb.DrawText(leftW + 2, boardTop + 3, "Recently Spoken:", pal.MutedFg, pal.PanelBg);
-            for (int i = 0; i < gsl.SpokenHistory.Count && i < boardH - 5; i++)
+            sb.DrawText(leftW + 2, boardTop + 3, "RECENTLY SPOKEN (LAST " + MaxRecentSpokenDisplay + ") [H:Clr]", pal.UnBlueFg, pal.PanelBg);
+
+            int footerRows = boardH >= 10 ? 2 : 0;
+            int maxHistRows = Math.Max(0, Math.Min(MaxRecentSpokenDisplay, boardH - 5 - footerRows));
+            if (gsl.SpokenHistory == null || gsl.SpokenHistory.Count == 0)
             {
-                sb.DrawText(leftW + 2, boardTop + 4 + i, Calculations.Truncate(" - " + gsl.SpokenHistory[i], rightW - 4), pal.TextFg, pal.PanelBg);
+                if (maxHistRows > 0)
+                {
+                    sb.DrawText(leftW + 2, boardTop + 4, "(none yet)", pal.MutedFg, pal.PanelBg);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < gsl.SpokenHistory.Count && i < maxHistRows; i++)
+                {
+                    sb.DrawText(leftW + 2, boardTop + 4 + i, Calculations.Truncate((i + 1) + ". " + gsl.SpokenHistory[i], rightW - 4), pal.TextFg, pal.PanelBg);
+                }
+            }
+
+            if (footerRows > 0)
+            {
+                int minCount = state.SessionMinutes != null ? state.SessionMinutes.Count : 0;
+                sb.DrawHLine(leftW + 1, boardTop + boardH - 3, rightW - 2, '─', pal.BorderFg, pal.PanelBg);
+                sb.DrawText(leftW + 2, boardTop + boardH - 2, Calculations.Truncate("Minutes: " + minCount + " events [F7->M Export]", rightW - 4), pal.MutedFg, pal.PanelBg);
             }
         }
 
@@ -561,16 +728,14 @@ namespace RapporteurDos
             int w = sb.Width;
             int h = sb.Height;
             ProjectorDosConfig cfg = state.Projector;
+            string dateTimeTitle = " " + DateTime.Now.ToString("ddd MMM dd, yyyy  HH:mm:ss") + " ";
 
-            sb.DrawBox(0, 0, w, h, " RAPPORTEUR // DELEGATE PROJECTION ", pal.UnBlueFg, pal.CanvasBg, true, false);
+            sb.DrawBox(0, 0, w, h, dateTimeTitle, pal.UnBlueFg, pal.CanvasBg, true, false);
 
             if (cfg.HoldScreen || cfg.Scene == ProjectorScene.Hold)
             {
-                int y = Math.Max(3, h / 2 - 8);
-                for (int i = 0; i < AsciiArt.UnEmblem.Length && y + i < h - 5; i++)
-                {
-                    sb.DrawCentered(2, y + i, w - 4, AsciiArt.UnEmblem[i], pal.UnBlueFg, pal.CanvasBg);
-                }
+                int y = Math.Max(2, h / 2 - 9);
+                AsciiArt.DrawUnEmblem(sb, 2, y, w - 4);
                 y += AsciiArt.UnEmblem.Length + 1;
                 sb.DrawCentered(2, y, w - 4, cfg.HoldTitle, pal.TextFg, pal.CanvasBg);
                 sb.DrawCentered(2, y + 1, w - 4, cfg.HoldSubtitle, pal.MutedFg, pal.CanvasBg);
@@ -584,7 +749,7 @@ namespace RapporteurDos
             int curY = 1;
             if (cfg.ShowHeader)
             {
-                sb.DrawText(3, curY, state.CommitteeName.ToUpperInvariant() + "  —  " + state.SessionLabel, pal.UnBlueFg, pal.CanvasBg);
+                sb.DrawText(3, curY, state.CommitteeName.ToUpperInvariant(), pal.UnBlueFg, pal.CanvasBg);
                 if (cfg.Frozen) sb.DrawText(w - 14, curY, "[FROZEN]", pal.ToFg, pal.CanvasBg);
                 curY++;
             }
@@ -649,22 +814,43 @@ namespace RapporteurDos
                 for (int c = 0; c < 3; c++)
                 {
                     sb.DrawBox(2 + c * cw, curY, cw, remH, titles[c] + " (" + cols[c].Count + ")", cFg[c], pal.PanelBg, false, false);
-                    for (int r = 0; r < cols[c].Count && r < remH - 2; r++)
+                    int rStart = curY + 1;
+                    if (st.ActiveSpeaker != null && (int)st.ActiveSpeaker.Stance == c && remH >= 5)
                     {
-                        sb.DrawText(4 + c * cw, curY + 1 + r, Calculations.Truncate((r + 1) + ". " + cols[c][r].DelegationName, cw - 4), pal.TextFg, pal.PanelBg);
+                        ConsoleColor fFg;
+                        ConsoleColor fBg;
+                        StanceBannerColors(st.ActiveSpeaker.Stance, out fFg, out fBg);
+                        sb.FillRect(3 + c * cw, curY + 1, cw - 2, 1, ' ', fFg, fBg);
+                        sb.DrawText(4 + c * cw, curY + 1, Calculations.Truncate("0. [UP] " + st.ActiveSpeaker.DelegationName, cw - 4), fFg, fBg);
+                        sb.DrawHLine(3 + c * cw, curY + 2, cw - 2, '─', pal.BorderFg, pal.PanelBg);
+                        rStart = curY + 3;
+                    }
+                    int maxR = Math.Max(0, (curY + remH - 1) - rStart);
+                    for (int r = 0; r < cols[c].Count && r < maxR; r++)
+                    {
+                        sb.DrawText(4 + c * cw, rStart + r, Calculations.Truncate((r + 1) + ". " + cols[c][r].DelegationName, cw - 4), pal.TextFg, pal.PanelBg);
                     }
                 }
             }
             else if (scene == ProjectorScene.GeneralSpeakers && cfg.ShowQueues)
             {
                 sb.DrawBox(2, curY, w - 4, remH, state.GeneralSpeakersList.Title, pal.UnBlueFg, pal.PanelBg, false, false);
-                for (int r = 0; r < state.GeneralSpeakersList.Queue.Count && r < remH - 2; r++)
+                int rStart = curY + 1;
+                if (state.GeneralSpeakersList.ActiveSpeaker != null && remH >= 5)
                 {
-                    sb.DrawText(4, curY + 1 + r, (r + 1) + ". " + state.GeneralSpeakersList.Queue[r].DelegationName, pal.TextFg, pal.PanelBg);
+                    sb.FillRect(3, curY + 1, w - 6, 1, ' ', ConsoleColor.Black, ConsoleColor.Green);
+                    sb.DrawText(4, curY + 1, Calculations.Truncate("0. [SPEAKING] " + state.GeneralSpeakersList.ActiveSpeaker.DelegationName, w - 8), ConsoleColor.Black, ConsoleColor.Green);
+                    sb.DrawHLine(3, curY + 2, w - 6, '─', pal.BorderFg, pal.PanelBg);
+                    rStart = curY + 3;
+                }
+                int maxR = Math.Max(0, (curY + remH - 1) - rStart);
+                for (int r = 0; r < state.GeneralSpeakersList.Queue.Count && r < maxR; r++)
+                {
+                    sb.DrawText(4, rStart + r, (r + 1) + ". " + state.GeneralSpeakersList.Queue[r].DelegationName, pal.TextFg, pal.PanelBg);
                 }
             }
 
-            sb.DrawText(2, h - 1, " [Esc / Q] Close Projector Window   [Syncing Live] ", pal.MutedFg, pal.CanvasBg);
+            sb.DrawText(2, h - 1, " Esc: Close ", pal.MutedFg, pal.CanvasBg);
         }
 
         private static void RenderModal(ScreenBuffer sb, CommitteeDosState state, UiContext ui)
@@ -675,18 +861,36 @@ namespace RapporteurDos
             int mx = (sb.Width - mw) / 2;
             int my = (sb.Height - mh) / 2;
 
-            if (ui.ActiveModal == "HELP")
+            if (ui.ActiveModal == "EXPORT_DONE")
+            {
+                string fileName = !string.IsNullOrEmpty(ui.LastExportPath) ? System.IO.Path.GetFileName(ui.LastExportPath) : "(unknown)";
+                string folder = !string.IsNullOrEmpty(ui.LastExportPath) ? System.IO.Path.GetDirectoryName(ui.LastExportPath) : "";
+                sb.DrawBox(mx, my, mw, mh, "EXPORT / DOWNLOAD COMPLETE", pal.ForFg, pal.PanelBg, true, true);
+                sb.DrawText(mx + 2, my + 2, "Type:      " + ui.LastExportKind, pal.UnBlueFg, pal.PanelBg);
+                sb.DrawText(mx + 2, my + 3, "Saved At:  " + ui.LastExportTime, pal.TextFg, pal.PanelBg);
+                sb.DrawText(mx + 2, my + 5, "File:      " + Calculations.Truncate(fileName, mw - 15), pal.ForFg, pal.PanelBg);
+                sb.DrawText(mx + 2, my + 6, "Folder:    " + Calculations.Truncate(folder, mw - 15), pal.TextFg, pal.PanelBg);
+                sb.DrawText(mx + 2, my + 8, "Full Path:", pal.MutedFg, pal.PanelBg);
+                sb.DrawText(mx + 2, my + 9, Calculations.Truncate(ui.LastExportPath, mw - 4), pal.ToFg, pal.PanelBg);
+                if (ui.LastExportKind.Contains("MINUTES"))
+                {
+                    sb.DrawText(mx + 2, my + 11, "Recorded:  " + ui.LastExportEvents + " chronological session events", pal.TextFg, pal.PanelBg);
+                }
+                sb.DrawText(mx + 2, my + mh - 3, "[O] Open Folder in Explorer   [V] Open File", pal.ForFg, pal.PanelBg);
+                sb.DrawText(mx + 2, my + mh - 2, "[Enter / Esc] Return to session", pal.MutedFg, pal.PanelBg);
+            }
+            else if (ui.ActiveModal == "HELP")
             {
                 sb.DrawBox(mx, my, mw, mh, "DOS KEYBOARD REFERENCE", pal.UnBlueFg, pal.PanelBg, true, true);
                 string[] lines = new string[]
                 {
                     "GLOBAL:   F1=Help  F2=RollCall  F3=Res  F4=Amd  F5=GSL  F6=Motions",
-                    "          F7=Setup/Presets  F8=Theme  F9=Projector  Ctrl+Z=Undo  F10=Quit",
+                    "          F7=Setup  F8=Theme  F9=Proj  Ctrl+E=Minutes  Ctrl+Z=Undo  F10=Quit",
                     "ROLLCALL: C=Guided Attendance Roll Call (P/V/X/Bksp)  G=Guided Vote",
                     "          P=Present V=P&V X=Absent  F/A/B/S=Vote  +=AutoSelect Add",
                     "          M=Import 193 UN Member States/File  L=Log Vote  I=IQ  R=Reset",
                     "SPEAKERS: Arrows=Select  +=AutoSelect Add  Enter=Call  Space=Run/Pause",
-                    "          S=Custom Time  T=Reset  ]/[=+-10s  O=POI  Y=Yield  N=Next",
+                    "          S=Time  T=Reset  ]/[=+-10s  O=POI  Y=Yield  N=Next  H=ClrHist",
                     "MOTIONS:  +=Propose (Custom Rank 1-10)  P/Enter=Pass  F=Fail  X/C=Clear",
                     "Press [Esc] or [Enter] to close help."
                 };
@@ -697,16 +901,17 @@ namespace RapporteurDos
             }
             else if (ui.ActiveModal == "SETUP")
             {
-                sb.DrawBox(mx, my, mw, mh, "COMMITTEE SETUP, PRESETS & EXPORT", pal.UnBlueFg, pal.PanelBg, true, true);
-                sb.DrawText(mx + 2, my + 2, "LOAD PRESET:  [0] Blank   [A] GA(193)  [B] SOCHUM  [C] Legal  [D] UNSC", pal.TextFg, pal.PanelBg);
-                sb.DrawText(mx + 2, my + 4, "SETTINGS:     [1] Edit Committee Name (" + Calculations.Truncate(state.CommitteeName, 26) + ")", pal.TextFg, pal.PanelBg);
-                sb.DrawText(mx + 2, my + 5, "              [2] Toggle Important Question (IQ): " + (state.ImportantQuestion ? "YES" : "NO"), pal.TextFg, pal.PanelBg);
-                sb.DrawText(mx + 2, my + 6, "              [3] Toggle P&V No-Abstain Rule:  " + (state.EnforcePvNoAbstain ? "ON" : "OFF"), pal.TextFg, pal.PanelBg);
-                sb.DrawText(mx + 2, my + 7, "              [4] Toggle P5 Veto Tracking:     " + (state.EnableP5Veto ? "ON" : "OFF"), pal.TextFg, pal.PanelBg);
-                sb.DrawText(mx + 2, my + 8, "              [5] Toggle Timer Beep Sound:     " + (state.SoundEnabled ? "ON" : "OFF"), pal.TextFg, pal.PanelBg);
-                sb.DrawText(mx + 2, my + 9, "              [6] Edit Active Tab POI / Speaker Time", pal.TextFg, pal.PanelBg);
-                sb.DrawText(mx + 2, my + 11, "IMPORT/EXP:   [I] Import Member States   [X] CSV   [M] Minutes TXT", pal.ForFg, pal.PanelBg);
-                sb.DrawText(mx + 2, my + 13, "Press [Esc] to return.", pal.MutedFg, pal.PanelBg);
+                sb.DrawBox(mx, my, mw, mh, "WUMUN 51 SETUP & PRESETS", pal.UnBlueFg, pal.PanelBg, true, true);
+                sb.DrawText(mx + 2, my + 2, "PRESETS: [0]Blank [1]GA [2]Legal [3]PolSec [4]SocHum [5]SC", pal.TextFg, pal.PanelBg);
+                sb.DrawText(mx + 2, my + 3, "         [6]UNCCD [7]COPUOS [8]IMO [9]ICJ", pal.TextFg, pal.PanelBg);
+                sb.DrawText(mx + 2, my + 5, "[E] Committee Name: " + Calculations.Truncate(state.CommitteeName, 36), pal.TextFg, pal.PanelBg);
+                sb.DrawText(mx + 2, my + 6, "[Q] Important Question: " + (state.ImportantQuestion ? "YES" : "NO") + "   [V] P&V No-Abstain: " + (state.EnforcePvNoAbstain ? "ON" : "OFF"), pal.TextFg, pal.PanelBg);
+                sb.DrawText(mx + 2, my + 7, "[P] P5 Veto Tracking: " + (state.EnableP5Veto ? "ON" : "OFF") + "    [S] Sound: " + (state.SoundEnabled ? "ON" : "OFF"), pal.TextFg, pal.PanelBg);
+                sb.DrawText(mx + 2, my + 8, "[T] Active Tab POI / Speaker Time", pal.TextFg, pal.PanelBg);
+                int minCount = state.SessionMinutes != null ? state.SessionMinutes.Count : 0;
+                sb.DrawText(mx + 2, my + 10, "[I] Import States   [X] Export CSV   [M] Export Minutes (" + minCount + " ev)", pal.ForFg, pal.PanelBg);
+                sb.DrawText(mx + 2, my + 11, "Exports save to: " + Calculations.Truncate(Persistence.GetExportDirectory(), mw - 20), pal.MutedFg, pal.PanelBg);
+                sb.DrawText(mx + 2, my + 13, "Esc: Return", pal.MutedFg, pal.PanelBg);
             }
             else if (ui.ActiveModal == "PROJ")
             {
@@ -778,10 +983,10 @@ namespace RapporteurDos
 
         private static string GetContextHints(UiContext ui)
         {
-            if (ui.ActiveTab == DosTab.RollCall) return "C:RollCall | G:Vote | P/V/X:Att | +:Add | M:Imp | Ctrl+Z:Undo";
-            if (ui.ActiveTab == DosTab.Resolution || ui.ActiveTab == DosTab.Amendment) return "+:Add | Enter:Call | Space:Run | S:Time | Y:Yield | N:Next | Ctrl+Z:Undo";
-            if (ui.ActiveTab == DosTab.GeneralSpeakers) return "+:Add | Enter/N:Call | Space:Run | S:Time | Y:Yield | V:P5 | Ctrl+Z:Undo";
-            return "+:Motion | P/Enter:Pass | F:Fail | X:ClrDecided | C:ClrAll | Ctrl+Z:Undo";
+            if (ui.ActiveTab == DosTab.RollCall) return "C:RollCall | G:Vote | P/V/X:Att | +:Add | M:Imp | Ctrl+E:Min";
+            if (ui.ActiveTab == DosTab.Resolution || ui.ActiveTab == DosTab.Amendment) return "+:Add | Enter:Call | N:Rotate | Space:Run | Y:Yield | Ctrl+E:Min";
+            if (ui.ActiveTab == DosTab.GeneralSpeakers) return "+:Add | Enter/N:Call | Space:Run | Y:Yield | H:Clr | Ctrl+E:Min";
+            return "+:Motion | P/Enter:Pass | F:Fail | X:ClrDecided | Ctrl+E:Min";
         }
     }
 }

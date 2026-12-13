@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { UN_MEMBER_STATES } from '../data/unMemberStates';
+import { resolveNextStanceInRotation } from '../utils/calculations';
 import {
   Delegation,
   LiveSpeakerTimerState,
@@ -73,14 +74,7 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
     setSelectedName('');
   };
 
-  const nextAutoStance: SpeakerStance | null =
-    list.forList.length > 0
-      ? 'for'
-      : list.againstList.length > 0
-        ? 'against'
-        : list.toList.length > 0
-          ? 'to'
-          : null;
+  const nextAutoStance = resolveNextStanceInRotation(list);
 
   const columns: Array<{
     stance: SpeakerStance;
@@ -232,6 +226,11 @@ export const StanceSpeakersView: React.FC<StanceSpeakersViewProps> = ({
                   {col.label}
                 </h2>
                 <span className="tag tag--neutral tabular-nums">{col.items.length}</span>
+                {nextAutoStance === col.stance && (
+                  <span className="tag tag--gsl" title="Default For → Against → To rotation">
+                    Next
+                  </span>
+                )}
               </div>
               <button
                 type="button"

@@ -7,7 +7,38 @@ import {
   VoteChoice,
 } from '../types/mun';
 import { createBlankCommitteePreset } from '../data/presets';
-import { createId, parseTimeInput } from './calculations';
+import {
+  calculateVoteTallies,
+  countAttendance,
+  createId,
+  parseTimeInput,
+} from './calculations';
+
+export interface ExportResult {
+  filename: string;
+  exportedAt: string;
+}
+
+function makeExportStamp(date: Date): { fileStamp: string; displayTime: string } {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const y = date.getFullYear();
+  const m = pad(date.getMonth() + 1);
+  const d = pad(date.getDate());
+  const hh = pad(date.getHours());
+  const mm = pad(date.getMinutes());
+  const ss = pad(date.getSeconds());
+  return {
+    fileStamp: `${y}${m}${d}_${hh}${mm}${ss}`,
+    displayTime: `${y}-${m}-${d} ${hh}:${mm}:${ss}`,
+  };
+}
+
+function sanitizeFilenameBase(committeeName: string): string {
+  const base = (committeeName || 'MUN_Committee')
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return base || 'MUN_Committee';
+}
 
 const VOTE_TO_EXCEL: Record<Exclude<VoteChoice, null>, string> = {
   for: 'For',
@@ -43,7 +74,7 @@ function isTruthyCell(raw: unknown): boolean {
   return false;
 }
 
-export function exportCommitteeToExcel(state: CommitteeState): void {
+export function exportCommitteeToExcel(state: CommitteeState): ExportResult {
   const wb = XLSX.utils.book_new();
 
   // 1. Roll Call Sheet (matches WUMUN Roll Call layout + formulas)
@@ -255,10 +286,12 @@ export function exportCommitteeToExcel(state: CommitteeState): void {
   ];
   XLSX.utils.book_append_sheet(wb, wsGsl, 'General Speakers List');
 
-  const safeName = (state.committeeName || 'MUN_Committee')
-    .replace(/[^a-zA-Z0-9_-]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  XLSX.writeFile(wb, `${safeName}_Rapporteur.xlsx`);
+  const now = new Date();
+  const { fileStamp, displayTime } = makeExportStamp(now);
+  const safeName = sanitizeFilenameBase(state.committeeName);
+  const filename = `${safeName}_Rapporteur_${fileStamp}.xlsx`;
+  XLSX.writeFile(wb, filename);
+  return { filename, exportedAt: displayTime };
 }
 
 function getSheetRows(ws: XLSX.WorkSheet): unknown[][] {
@@ -464,17 +497,132 @@ export async function importCommitteeFromExcel(
   return next;
 }
 
-export function exportCommitteeToJson(state: CommitteeState): void {
+export function exportCommitteeToJson(state: CommitteeState): ExportResult {
+  const now = new Date();
+  const { fileStamp, displayTime } = makeExportStamp(now);
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const safeName = (state.committeeName || 'MUN_Committee')
-    .replace(/[^a-zA-Z0-9_-]+/g, '_')
-    .replace(/^_+|_+$/g, '');
+  const safeName = sanitizeFilenameBase(state.committeeName);
+  const filename = `${safeName}_Backup_${fileStamp}.json`;
   a.href = url;
-  a.download = `${safeName}_Backup.json`;
+  a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+  return { filename, exportedAt: displayTime };
+}
+
+export function buildMinutesText(state: CommitteeState): string {
+  const now = new Date();
+  const { displayTime } = makeExportStamp(now);
+  const att = countAttendance(state.delegations);
+  const tally = calculateVoteTallies(
+    state.delegations,
+    state.importantQuestion,
+    state.enableP5Veto
+  );
+
+  const fmtQueue = (entries: SpeakerEntry[]) =>
+    entries.length === 0
+      ? '(empty)'
+      : entries.map((e, i) => `${i + 1}. ${e.delegationName}`).join(', ');
+
+  const lines: string[] = [
+    '============================================================',
+    'RAPPORTEUR SESSION MINUTES',
+    `Committee: ${state.committeeName} (${state.sessionLabel})`,
+    `Exported:  ${displayTime}`,
+    '============================================================',
+    `Present: ${att.totalPresent} (${att.presentOnly} Present, ${att.presentAndVoting} P&V, ${att.absent} Absent)`,
+  ];
+
+  if (tally.totalAbstain > 0) {
+    lines.push(
+      `Effective Voting (excl. ${tally.totalAbstain} Abstentions): ${tally.effectiveVoting}`
+    );
+  }
+  lines.push(
+    `Simple Majority: ${tally.simpleMajority} | 2/3rd Majority: ${tally.twoThirds} | IQ: ${state.importantQuestion ? 'YES' : 'NO'} | P5 Veto: ${state.enableP5Veto ? 'ON' : 'OFF'}`
+  );
+  lines.push('');
+  lines.push(
+    `CURRENT VOTE TALLY: For=${tally.totalFor} Against=${tally.totalAgainst} Abstain=${tally.totalAbstain} (${tally.outcome.toUpperCase()})`
+  );
+  lines.push('');
+  lines.push('VOTE HISTORY:');
+  if (state.voteHistory.length === 0) {
+    lines.push('  (none recorded)');
+  } else {
+    for (const v of state.voteHistory) {
+      const status = v.vetoed ? 'VETOED' : v.passed ? 'PASSED' : 'FAILED';
+      lines.push(
+        `  - ${v.title} -> ${status} (For ${v.totalFor}, Ag ${v.totalAgainst}, Ab ${v.totalAbstain}, Req ${v.requiredToPass})`
+      );
+    }
+  }
+  lines.push('');
+  lines.push('SPEAKERS LISTS & RECENTLY SPOKEN:');
+  lines.push(
+    `  GSL Floor: ${state.generalSpeakersList.activeSpeaker ? state.generalSpeakersList.activeSpeaker.delegationName : '(Open)'}`
+  );
+  lines.push(`  GSL Queue: ${fmtQueue(state.generalSpeakersList.queue)}`);
+  lines.push(
+    `  GSL Recent: ${
+      state.generalSpeakersList.spokenHistory.length === 0
+        ? '(none)'
+        : state.generalSpeakersList.spokenHistory
+            .map((h) => (h.yieldNote ? `${h.delegationName} (${h.yieldNote})` : h.delegationName))
+            .join(', ')
+    }`
+  );
+  lines.push(
+    `  Resolution Floor: ${
+      state.resolutionList.activeSpeaker
+        ? `${state.resolutionList.activeSpeaker.delegationName} [${state.resolutionList.activeSpeaker.stance.toUpperCase()}]`
+        : '(Open)'
+    }`
+  );
+  lines.push(`    FOR: ${fmtQueue(state.resolutionList.forList)}`);
+  lines.push(`    AGAINST: ${fmtQueue(state.resolutionList.againstList)}`);
+  lines.push(`    TO: ${fmtQueue(state.resolutionList.toList)}`);
+  lines.push(
+    `  Amendment Floor: ${
+      state.amendmentList.activeSpeaker
+        ? `${state.amendmentList.activeSpeaker.delegationName} [${state.amendmentList.activeSpeaker.stance.toUpperCase()}]`
+        : '(Open)'
+    }`
+  );
+  lines.push(`    FOR: ${fmtQueue(state.amendmentList.forList)}`);
+  lines.push(`    AGAINST: ${fmtQueue(state.amendmentList.againstList)}`);
+  lines.push(`    TO: ${fmtQueue(state.amendmentList.toList)}`);
+  lines.push('');
+  lines.push('MOTIONS SUMMARY:');
+  if (state.motions.length === 0) {
+    lines.push('  (none)');
+  } else {
+    for (const m of state.motions) {
+      lines.push(
+        `  - [${m.status.toUpperCase()}] [${m.type.toUpperCase()}] ${m.topic} (${m.proposer})`
+      );
+    }
+  }
+
+  return lines.join('\n');
+}
+
+export function exportMinutesToTxt(state: CommitteeState): ExportResult {
+  const now = new Date();
+  const { fileStamp, displayTime } = makeExportStamp(now);
+  const safeName = sanitizeFilenameBase(state.committeeName);
+  const filename = `${safeName}_Minutes_${fileStamp}.txt`;
+  const blob = new Blob([buildMinutesText(state)], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+  return { filename, exportedAt: displayTime };
 }
 
 export function parseCommitteeFromJson(raw: string): CommitteeState {

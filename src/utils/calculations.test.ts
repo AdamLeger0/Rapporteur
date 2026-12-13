@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   createBlankCommitteePreset,
+  createCopuosPreset,
   createGeneralAssemblyPreset,
+  createIcjPreset,
+  createImoPreset,
   createLegalCommitteePreset,
+  createPolSecPreset,
   createSecurityCouncilPreset,
   createSocialHumanitarianPreset,
+  createUnccdPreset,
   DEFAULT_PROJECTOR_CONFIG,
 } from '../data/presets';
 import {
@@ -22,7 +27,9 @@ import {
   calculateVoteTallies,
   countAttendance,
   formatTime,
+  getNextRotationStanceAfter,
   parseTimeInput,
+  resolveNextStanceInRotation,
   sortMotionsByDisruptiveness,
 } from './calculations';
 import { Delegation, MotionItem } from '../types/mun';
@@ -40,32 +47,36 @@ describe('Committee Presets & Blank Committee Default', () => {
     expect(blank.enableP5Veto).toBe(false);
   });
 
-  it('provides the four configured committee presets (GA, SOCHUM, Legal, Security Council)', () => {
+  it('provides all nine WUMUN 51 committees with exact Winthrop member state allocations', () => {
     const ga = createGeneralAssemblyPreset();
-    const sochum = createSocialHumanitarianPreset();
     const legal = createLegalCommitteePreset();
+    const polsec = createPolSecPreset();
+    const sochum = createSocialHumanitarianPreset();
     const sc = createSecurityCouncilPreset();
+    const unccd = createUnccdPreset();
+    const copuos = createCopuosPreset();
+    const imo = createImoPreset();
+    const icj = createIcjPreset();
 
     expect(UN_MEMBER_STATES).toHaveLength(193);
     expect(new Set(UN_MEMBER_STATES).size).toBe(193);
 
     expect(ga.committeeName).toBe('General Assembly');
-    expect(ga.delegations.length).toBe(193);
-    expect(ga.enableP5Veto).toBe(false);
-
-    expect(sochum.committeeName).toBe('Social Humanitarian');
-    expect(sochum.delegations.length).toBe(24);
-    expect(sochum.enableP5Veto).toBe(false);
-
-    expect(legal.committeeName).toBe('Legal Committee');
-    expect(legal.delegations.length).toBe(24);
-    expect(legal.enableP5Veto).toBe(false);
+    expect(ga.delegations).toHaveLength(80);
+    expect(legal.delegations).toHaveLength(80);
+    expect(polsec.delegations).toHaveLength(80);
+    expect(sochum.delegations).toHaveLength(80);
 
     expect(sc.committeeName).toBe('Security Council');
     expect(sc.delegations).toHaveLength(15);
     expect(sc.delegations.filter((d) => d.isP5)).toHaveLength(5);
     expect(sc.enableP5Veto).toBe(true);
     expect(sc.generalSpeakersList.speakerTimeSeconds).toBe(30);
+
+    expect(unccd.delegations).toHaveLength(40);
+    expect(copuos.delegations).toHaveLength(38);
+    expect(imo.delegations).toHaveLength(40);
+    expect(icj.delegations).toHaveLength(15);
   });
 });
 
@@ -115,31 +126,63 @@ describe('Vote Tallying, Rights of Explanation, IQ, and P5 Veto', () => {
     { id: '8', name: 'Costa Rica', attendance: 'absent', vote: 'for' },
   ];
 
-  it('counts For + For With Rights, Against + Against With Rights, Abstain + Abstain With Rights and ignores Absent', () => {
+  it('counts For + For With Rights, Against + Against With Rights, Abstain + Abstain With Rights, ignores Absent, and reduces thresholds by abstentions', () => {
     const res = calculateVoteTallies(sampleDelegations, false, false);
     expect(res.totalPresent).toBe(7);
-    expect(res.simpleMajority).toBe(4);
-    expect(res.twoThirds).toBe(5);
+    expect(res.effectiveVoting).toBe(5);
+    expect(res.simpleMajority).toBe(3);
+    expect(res.twoThirds).toBe(4);
+    expect(res.requiredToPass).toBe(3);
     expect(res.totalFor).toBe(3);
     expect(res.totalAgainst).toBe(2);
     expect(res.totalAbstain).toBe(2);
     expect(res.totalCast).toBe(7);
-    expect(res.outcome).toBe('failed');
+    expect(res.outcome).toBe('passed');
     expect(res.rightsQueue.map((r) => r.name)).toEqual(['France', 'Mexico', 'Turkiye']);
   });
 
+  it('reduces majority and 2/3rds thresholds by abstentions and fails ties or all-abstain votes', () => {
+    const tenPresentFourAbstain: Delegation[] = Array.from({ length: 10 }, (_, idx) => ({
+      id: String(idx + 1),
+      name: `State ${idx + 1}`,
+      attendance: 'present',
+      vote: idx < 4 ? 'for' : idx < 6 ? 'against' : 'abstain',
+    }));
+    const simpleRes = calculateVoteTallies(tenPresentFourAbstain, false, false);
+    expect(simpleRes.totalPresent).toBe(10);
+    expect(simpleRes.effectiveVoting).toBe(6);
+    expect(simpleRes.simpleMajority).toBe(4);
+    expect(simpleRes.outcome).toBe('passed');
+
+    const iqRes = calculateVoteTallies(tenPresentFourAbstain, true, false);
+    expect(iqRes.twoThirds).toBe(4);
+    expect(iqRes.requiredToPass).toBe(4);
+    expect(iqRes.outcome).toBe('passed');
+
+    const allAbstain: Delegation[] = Array.from({ length: 5 }, (_, idx) => ({
+      id: `a${idx}`,
+      name: `Abs ${idx}`,
+      attendance: 'present',
+      vote: 'abstain',
+    }));
+    const absRes = calculateVoteTallies(allAbstain, false, false);
+    expect(absRes.effectiveVoting).toBe(0);
+    expect(absRes.requiredToPass).toBe(0);
+    expect(absRes.outcome).toBe('failed');
+  });
+
   it('switches threshold between simple majority and 2/3rds when Important Question is toggled', () => {
-    const sevenPresentFourFor: Delegation[] = [
+    const sevenPresentFourForThreeAgainst: Delegation[] = [
       { id: '1', name: 'A', attendance: 'present', vote: 'for' },
       { id: '2', name: 'B', attendance: 'present', vote: 'for' },
       { id: '3', name: 'C', attendance: 'present', vote: 'for' },
       { id: '4', name: 'D', attendance: 'present', vote: 'for' },
       { id: '5', name: 'E', attendance: 'present', vote: 'against' },
       { id: '6', name: 'F', attendance: 'present', vote: 'against' },
-      { id: '7', name: 'G', attendance: 'present', vote: 'abstain' },
+      { id: '7', name: 'G', attendance: 'present', vote: 'against' },
     ];
-    expect(calculateVoteTallies(sevenPresentFourFor, false, false).outcome).toBe('passed');
-    expect(calculateVoteTallies(sevenPresentFourFor, true, false).outcome).toBe('failed');
+    expect(calculateVoteTallies(sevenPresentFourForThreeAgainst, false, false).outcome).toBe('passed');
+    expect(calculateVoteTallies(sevenPresentFourForThreeAgainst, true, false).outcome).toBe('failed');
   });
 
   it('flags in_progress when votes remain or passes are pending, and vetoed when P5 votes against', () => {
@@ -251,5 +294,32 @@ describe('Second-Screen Targeting & Projector Scene Resolution', () => {
     expect(filterMemberStates('uk')[0]).toBe('United Kingdom');
     expect(filterMemberStates('drc')[0]).toBe('Democratic Republic of the Congo');
     expect(filterMemberStates('rok')[0]).toBe('Republic of Korea');
+  });
+
+  it('rotates Resolution/Amendment speaker advancement For -> Against -> To -> For', () => {
+    const forEntry = [{ id: 'f1', delegationName: 'France', addedAt: 1 }];
+    const agEntry = [{ id: 'a1', delegationName: 'Brazil', addedAt: 2 }];
+    const toEntry = [{ id: 't1', delegationName: 'Japan', addedAt: 3 }];
+
+    expect(
+      resolveNextStanceInRotation({
+        forList: forEntry,
+        againstList: agEntry,
+        toList: toEntry,
+        nextRotationStance: 'for',
+      })
+    ).toBe('for');
+    expect(getNextRotationStanceAfter('for')).toBe('against');
+    expect(getNextRotationStanceAfter('against')).toBe('to');
+    expect(getNextRotationStanceAfter('to')).toBe('for');
+
+    expect(
+      resolveNextStanceInRotation({
+        forList: forEntry,
+        againstList: [],
+        toList: toEntry,
+        nextRotationStance: 'against',
+      })
+    ).toBe('to');
   });
 });

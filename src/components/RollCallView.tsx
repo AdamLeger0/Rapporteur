@@ -477,25 +477,33 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
 
         {/* Empty Blank Committee Quick-Start OR Data Table */}
         {state.delegations.length === 0 ? (
-          <div className="panel__body" style={{ padding: '1.75rem 1.35rem' }}>
-            <div style={{ marginBottom: '1.1rem' }}>
+          <div className="panel__body" style={{ padding: '1.5rem 1.35rem' }}>
+            <div className="flex-row justify-between flex-wrap" style={{ marginBottom: '1rem' }}>
               <div
                 style={{
                   fontFamily: 'var(--font-display)',
-                  fontSize: '1.45rem',
-                  fontWeight: 600,
-                  marginBottom: '0.25rem',
+                  fontSize: '1.35rem',
+                  fontWeight: 700,
                 }}
               >
-                Blank Committee Ready
+                WUMUN 51 Committees
               </div>
-              <p className="text-muted" style={{ margin: 0, maxWidth: '62ch' }}>
-                Add individual Member States above, import an existing WUMUN Excel workbook in
-                Settings, or initialize one of the four preset committees below.
-              </p>
+              <div className="flex-row flex-wrap">
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  onClick={() => setImportModalOpen(true)}
+                >
+                  <Upload size={14} />
+                  <span>Import States</span>
+                </button>
+                <button type="button" className="btn btn--sm" onClick={onOpenSettings}>
+                  Excel / Settings
+                </button>
+              </div>
             </div>
 
-            <div className="preset-grid" style={{ marginBottom: '1rem' }}>
+            <div className="preset-grid preset-grid--3">
               {COMMITTEE_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
@@ -508,20 +516,6 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
                   <span className="preset-tile__meta">{preset.subtitle}</span>
                 </button>
               ))}
-            </div>
-
-            <div className="flex-row flex-wrap">
-              <button
-                type="button"
-                className="btn btn--primary btn--sm"
-                onClick={() => setImportModalOpen(true)}
-              >
-                <Upload size={14} />
-                <span>Import from 193 UN Member States / File</span>
-              </button>
-              <button type="button" className="btn btn--sm" onClick={onOpenSettings}>
-                Open Settings / Excel Workbook
-              </button>
             </div>
           </div>
         ) : (
@@ -830,6 +824,14 @@ export const RollCallView: React.FC<RollCallViewProps> = ({
                 {tally.totalAbstain}
               </strong>
             </div>
+            {tally.totalAbstain > 0 && (
+              <div className="stat-row">
+                <span>Effective Voting Pool</span>
+                <strong className="tabular-nums">
+                  {tally.effectiveVoting} ({tally.totalPresent} pres - {tally.totalAbstain} abs)
+                </strong>
+              </div>
+            )}
             <div className="stat-row">
               <span>Total Cast</span>
               <strong className="tabular-nums">{tally.totalCast}</strong>

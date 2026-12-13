@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, FileSpreadsheet, Upload, X } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, Upload, X } from 'lucide-react';
 import { COMMITTEE_PRESETS } from '../data/presets';
 import { CommitteeState, PresetId } from '../types/mun';
 import {
   exportCommitteeToExcel,
   exportCommitteeToJson,
+  exportMinutesToTxt,
   importCommitteeFromExcel,
   parseCommitteeFromJson,
 } from '../utils/excel';
@@ -198,7 +199,25 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
               <button
                 type="button"
                 className="btn btn--sm"
-                onClick={() => exportCommitteeToExcel(state)}
+                onClick={() => {
+                  const res = exportMinutesToTxt(state);
+                  setStatusMessage(
+                    `Downloaded "${res.filename}" at ${res.exportedAt} to your Downloads folder.`
+                  );
+                }}
+              >
+                <FileText size={14} />
+                <span>Download Minutes .txt</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn--sm"
+                onClick={() => {
+                  const res = exportCommitteeToExcel(state);
+                  setStatusMessage(
+                    `Downloaded "${res.filename}" at ${res.exportedAt} to your Downloads folder.`
+                  );
+                }}
               >
                 <FileSpreadsheet size={14} />
                 <span>Export .xlsx</span>
@@ -206,7 +225,12 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
               <button
                 type="button"
                 className="btn btn--sm"
-                onClick={() => exportCommitteeToJson(state)}
+                onClick={() => {
+                  const res = exportCommitteeToJson(state);
+                  setStatusMessage(
+                    `Downloaded "${res.filename}" at ${res.exportedAt} to your Downloads folder.`
+                  );
+                }}
               >
                 <Download size={14} />
                 <span>Export JSON Backup</span>

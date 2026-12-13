@@ -6,6 +6,7 @@ import {
   normalizeMemberStateName,
   UN_MEMBER_STATES,
 } from '../data/unMemberStates';
+import { WUMUN_51_ALL } from '../data/wumun51';
 import { Delegation } from '../types/mun';
 
 interface MemberStateImportModalProps {
@@ -22,6 +23,7 @@ export const MemberStateImportModal: React.FC<MemberStateImportModalProps> = ({
   onImportStates,
 }) => {
   const [mode, setMode] = useState<'directory' | 'paste'>('directory');
+  const [directoryScope, setDirectoryScope] = useState<'wumun51' | 'un193'>('wumun51');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [pasteText, setPasteText] = useState('');
@@ -33,7 +35,11 @@ export const MemberStateImportModal: React.FC<MemberStateImportModalProps> = ({
     [existingDelegations]
   );
 
-  const filtered = useMemo(() => filterMemberStates(query, UN_MEMBER_STATES), [query]);
+  const activeDirectory = directoryScope === 'wumun51' ? WUMUN_51_ALL : UN_MEMBER_STATES;
+  const filtered = useMemo(() => filterMemberStates(query, activeDirectory), [
+    query,
+    activeDirectory,
+  ]);
 
   if (!open) return null;
 
@@ -118,28 +124,49 @@ export const MemberStateImportModal: React.FC<MemberStateImportModalProps> = ({
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Import Member States">
       <div className="modal-panel">
         <div className="panel__header">
-          <h2 className="panel__title">Import Member States (193 Official UN Directory)</h2>
+          <h2 className="panel__title">Import Member States</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close importer">
             <X size={16} />
           </button>
         </div>
 
         <div className="panel__body" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-          <div className="flex-row">
-            <button
-              type="button"
-              className={`btn btn--sm ${mode === 'directory' ? 'is-selected' : ''}`}
-              onClick={() => setMode('directory')}
-            >
-              193 UN Directory Picker
-            </button>
-            <button
-              type="button"
-              className={`btn btn--sm ${mode === 'paste' ? 'is-selected' : ''}`}
-              onClick={() => setMode('paste')}
-            >
-              Paste List / File (.txt, .csv, .xlsx)
-            </button>
+          <div className="flex-row flex-wrap justify-between">
+            <div className="flex-row">
+              <button
+                type="button"
+                className={`btn btn--sm ${mode === 'directory' ? 'is-selected' : ''}`}
+                onClick={() => setMode('directory')}
+              >
+                Directory Picker
+              </button>
+              <button
+                type="button"
+                className={`btn btn--sm ${mode === 'paste' ? 'is-selected' : ''}`}
+                onClick={() => setMode('paste')}
+              >
+                Paste / File (.txt, .csv, .xlsx)
+              </button>
+            </div>
+
+            {mode === 'directory' && (
+              <div className="flex-row">
+                <button
+                  type="button"
+                  className={`btn btn--xs ${directoryScope === 'wumun51' ? 'is-selected' : ''}`}
+                  onClick={() => setDirectoryScope('wumun51')}
+                >
+                  WUMUN 51 (80)
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn--xs ${directoryScope === 'un193' ? 'is-selected' : ''}`}
+                  onClick={() => setDirectoryScope('un193')}
+                >
+                  All UN (193)
+                </button>
+              </div>
+            )}
           </div>
 
           {mode === 'directory' ? (

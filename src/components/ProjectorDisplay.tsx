@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActiveTab, CommitteeState, LiveTimerSnapshot } from '../types/mun';
 import {
   calculateVoteTallies,
@@ -28,6 +28,22 @@ export const ProjectorDisplay: React.FC<ProjectorDisplayProps> = ({
   activeTab,
   liveTimers,
 }) => {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const dateTimeStr = now.toLocaleString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+
   const cfg = state.projectorConfig;
   const resolvedScene = resolveProjectedScene(cfg.scene, activeTab);
   const tally = calculateVoteTallies(
@@ -52,8 +68,8 @@ export const ProjectorDisplay: React.FC<ProjectorDisplayProps> = ({
                 {state.sessionLabel}
               </div>
             </div>
-            <span className="tag tag--gsl" style={{ fontSize: '0.85em', padding: '0.35rem 0.7rem' }}>
-              United Nations Model Conference
+            <span className="tabular-nums text-muted" style={{ fontSize: '0.95em' }}>
+              {dateTimeStr}
             </span>
           </div>
         )}
@@ -239,9 +255,9 @@ export const ProjectorDisplay: React.FC<ProjectorDisplayProps> = ({
             </div>
           </div>
           <div className="flex-row">
-            {cfg.frozen && <span className="tag tag--to">Display Frozen</span>}
-            <span className="tag tag--gsl">
-              {resolvedScene.replace('-', ' ')}
+            {cfg.frozen && <span className="tag tag--to">Frozen</span>}
+            <span className="tabular-nums text-muted" style={{ fontSize: '0.95em' }}>
+              {dateTimeStr}
             </span>
           </div>
         </div>

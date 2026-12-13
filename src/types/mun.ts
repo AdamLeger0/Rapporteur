@@ -48,6 +48,7 @@ export interface StanceSpeakersListState {
   toList: SpeakerEntry[];
   spokenHistory: StanceSpokenEntry[];
   activeSpeaker: StanceActiveSpeaker | null;
+  nextRotationStance?: SpeakerStance;
 }
 
 export interface GeneralSpeakersActiveSpeaker {
@@ -115,9 +116,14 @@ export type ActiveTab =
 export type PresetId =
   | 'blank'
   | 'general-assembly'
-  | 'social-humanitarian'
-  | 'legal-committee'
-  | 'security-council';
+  | 'legal'
+  | 'polsec'
+  | 'sochum'
+  | 'security-council'
+  | 'unccd'
+  | 'copuos'
+  | 'imo'
+  | 'icj';
 
 export type ProjectorScene =
   | 'follow'

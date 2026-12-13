@@ -20,6 +20,7 @@ namespace RapporteurDos
     public class VoteTallyResult
     {
         public int TotalPresent { get; set; }
+        public int EffectiveVoting { get; set; }
         public int SimpleMajority { get; set; }
         public int TwoThirds { get; set; }
         public int RequiredToPass { get; set; }
@@ -121,9 +122,6 @@ namespace RapporteurDos
             AttendanceCounts att = CountAttendance(state.Delegations);
             VoteTallyResult res = new VoteTallyResult();
             res.TotalPresent = att.TotalPresent;
-            res.SimpleMajority = CalculateSimpleMajority(att.TotalPresent);
-            res.TwoThirds = CalculateTwoThirds(att.TotalPresent);
-            res.RequiredToPass = state.ImportantQuestion ? res.TwoThirds : res.SimpleMajority;
 
             for (int i = 0; i < state.Delegations.Count; i++)
             {
@@ -166,6 +164,11 @@ namespace RapporteurDos
                 }
             }
 
+            // Abstentions reduce the effective voting pool and lower majority thresholds
+            res.EffectiveVoting = Math.Max(0, att.TotalPresent - res.TotalAbstain);
+            res.SimpleMajority = CalculateSimpleMajority(res.EffectiveVoting);
+            res.TwoThirds = CalculateTwoThirds(res.EffectiveVoting);
+            res.RequiredToPass = state.ImportantQuestion ? res.TwoThirds : res.SimpleMajority;
             res.TotalCast = res.TotalFor + res.TotalAgainst + res.TotalAbstain;
 
             if (res.TotalPresent == 0 || (res.TotalCast == 0 && res.TotalPass == 0))
@@ -180,7 +183,7 @@ namespace RapporteurDos
             {
                 res.Outcome = "IN PROGRESS";
             }
-            else if (res.TotalFor >= res.RequiredToPass)
+            else if (res.EffectiveVoting > 0 && res.TotalFor >= res.RequiredToPass)
             {
                 res.Outcome = "PASSED";
             }

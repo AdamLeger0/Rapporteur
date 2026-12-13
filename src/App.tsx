@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Maximize2, X } from 'lucide-react';
+import { CheckCircle2, Maximize2, X } from 'lucide-react';
 import {
   ActiveTab,
   LiveCaucusTimerState,
@@ -8,7 +8,7 @@ import {
   ProjectorPayload,
 } from './types/mun';
 import { useCommitteeStore } from './store/useCommitteeStore';
-import { exportCommitteeToExcel } from './utils/excel';
+import { exportCommitteeToExcel, exportMinutesToTxt, ExportResult } from './utils/excel';
 import { openProjectorOnSecondScreen } from './utils/secondScreen';
 import {
   broadcastProjectorPayload,
@@ -105,6 +105,7 @@ const MainConsoleApp: React.FC = () => {
   const [inTabPreviewOpen, setInTabPreviewOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [exportToast, setExportToast] = useState<(ExportResult & { kind: string }) | null>(null);
 
   const projectorWindowRef = useRef<Window | null>(null);
   const [projectorConnected, setProjectorConnected] = useState(false);
@@ -272,6 +273,22 @@ const MainConsoleApp: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    if (!exportToast) return;
+    const timer = window.setTimeout(() => setExportToast(null), 7500);
+    return () => window.clearTimeout(timer);
+  }, [exportToast]);
+
+  const handleExportExcel = () => {
+    const res = exportCommitteeToExcel(state);
+    setExportToast({ ...res, kind: 'Excel Workbook (.xlsx)' });
+  };
+
+  const handleExportMinutes = () => {
+    const res = exportMinutesToTxt(state);
+    setExportToast({ ...res, kind: 'Session Minutes (.txt)' });
+  };
+
   return (
     <div className="app-shell">
       <AppHeader
@@ -287,8 +304,53 @@ const MainConsoleApp: React.FC = () => {
         onLaunchSecondScreen={() => void handleLaunchSecondScreen()}
         onOpenDisplayControls={() => setDrawerOpen((v) => !v)}
         onOpenSettings={() => setSettingsOpen(true)}
-        onExportExcel={() => exportCommitteeToExcel(state)}
+        onExportExcel={handleExportExcel}
+        onExportMinutes={handleExportMinutes}
       />
+
+      {exportToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            right: '1.25rem',
+            bottom: '1.25rem',
+            zIndex: 80,
+            maxWidth: '420px',
+            backgroundColor: 'var(--surface-elevated)',
+            border: '1px solid var(--accent-primary)',
+            borderLeft: '4px solid var(--tone-for)',
+            borderRadius: 'var(--radius-sm)',
+            padding: '0.75rem 0.9rem',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.18)',
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '0.65rem',
+          }}
+        >
+          <CheckCircle2 size={18} style={{ color: 'var(--tone-for)', flexShrink: 0, marginTop: '2px' }} />
+          <div style={{ flex: 1, minWidth: 0, fontSize: '0.84rem' }}>
+            <div style={{ fontWeight: 700, color: 'var(--ink-primary)' }}>
+              {exportToast.kind} Downloaded
+            </div>
+            <div className="tabular-nums" style={{ color: 'var(--ink-secondary)', wordBreak: 'break-all' }}>
+              File: <strong>{exportToast.filename}</strong>
+            </div>
+            <div className="text-muted tabular-nums" style={{ fontSize: '0.78rem', marginTop: '0.15rem' }}>
+              Saved at {exportToast.exportedAt} · Browser Downloads folder
+            </div>
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Dismiss download notification"
+            onClick={() => setExportToast(null)}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       <main className="main-container">
         <HighlightsPanel

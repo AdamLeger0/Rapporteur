@@ -216,6 +216,8 @@ export const UN_MEMBER_ALIASES: Record<string, string> = {
   turkey: 'Turkiye',
   türkiye: 'Turkiye',
   vietnam: 'Viet Nam',
+  phillipines: 'Philippines',
+  philippines: 'Philippines',
   laos: "Lao People's Democratic Republic",
   syria: 'Syrian Arab Republic',
   tanzania: 'United Republic of Tanzania',
@@ -228,6 +230,9 @@ export const UN_MEMBER_ALIASES: Record<string, string> = {
   'cape verde': 'Cabo Verde',
   burma: 'Myanmar',
   'east timor': 'Timor-Leste',
+  greece: 'The Hellenic Republic (Greece)',
+  netherlands: 'Netherlands (Kingdom of the)',
+  bolivia: 'Bolivia (Plurinational State of)',
 };
 
 const CANONICAL_BY_LOWER = new Map<string, string>(
@@ -261,14 +266,19 @@ export function filterMemberStates(
 
   for (const name of candidates) {
     const lower = name.toLowerCase();
-    if (lower === q || (aliasTarget && lower === aliasTarget)) {
+    if (
+      lower === q ||
+      (aliasTarget && (lower === aliasTarget || lower.startsWith(aliasTarget)))
+    ) {
       exactOrAlias.push(name);
     } else if (lower.startsWith(q)) {
       startsWith.push(name);
     } else if (
       lower.includes(q) ||
       Object.entries(UN_MEMBER_ALIASES).some(
-        ([alias, target]) => target === name && alias.includes(q)
+        ([alias, target]) =>
+          (lower === target.toLowerCase() || lower.startsWith(target.toLowerCase())) &&
+          alias.includes(q)
       )
     ) {
       contains.push(name);

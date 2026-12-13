@@ -4,29 +4,52 @@ namespace RapporteurDos
 {
     public static class AsciiArt
     {
+        // Earth globe with continents (#) cradled symmetrically by twin olive branches
         public static readonly string[] UnEmblem = new string[]
         {
-            "           _.._----_.._           ",
-            "        .-'   .-\"\"-.   '-.        ",
-            "      .'  \\  /  ||  \\  /  '.      ",
-            "     / \\   |/---++---\\|   / \\     ",
-            "    | \\ \\  |--(+)(+)--|  / / |    ",
-            "    |  \\ \\ |\\---++---/| / /  |    ",
-            "     \\  \\ '\\ \\   ||   / /' /  /    ",
-            "      '. \\ '\\ '.__.' /' / .'     ",
-            "        '.'\\ '------' /'.'        ",
-            "          '-._      _.-'          ",
-            "              \"\"\"\"\"\"              "
+            "               . - ~ ~ - .                 ",
+            "           . '   \\  |  /   ' .             ",
+            "     ,   /   . - ~ -|- ~ - .   \\   ,       ",
+            "    (\\) /   /  ###  |   ##  \\   \\ (/)      ",
+            "   ((\\) |  |  ####  |  ####  |  | (//)     ",
+            "   (\\\\| |  |--------+--------|  | |///)    ",
+            "   ((/) |  |   ###  |  ###   |  | (\\\\)     ",
+            "    (/) \\   \\  ##   |   #   /   / (\\)      ",
+            "     '   \\   ' - ~ -|- ~ - '   /   '       ",
+            "       \\  ' .    /  |  \\    . '  /         ",
+            "        '\\    ' - ._|_. - '    /'          ",
+            "           ' - . _     _ . - '             ",
+            "                  '==='                    "
         };
 
-        public static readonly string[] CompactUnBadge = new string[]
+        public static void DrawUnEmblem(ScreenBuffer sb, int boxX, int topY, int boxW)
         {
-            "   .-''''-.   ",
-            "  / \\ || / \\  ",
-            " | --(+)(+)--|",
-            "  \\ / || \\ /  ",
-            "   '-....-'   "
-        };
+            DosPalette pal = sb.Palette;
+            for (int r = 0; r < UnEmblem.Length; r++)
+            {
+                string line = UnEmblem[r];
+                int startX = boxX + Math.Max(0, (boxW - line.Length) / 2);
+                for (int c = 0; c < line.Length; c++)
+                {
+                    char ch = line[c];
+                    if (ch == ' ') continue;
+                    ConsoleColor fg;
+                    if (ch == '#')
+                    {
+                        fg = pal.ForFg;
+                    }
+                    else if (c >= 11 && c <= 31 && ch != '(' && ch != ')' && ch != '=')
+                    {
+                        fg = pal.UnBlueFg;
+                    }
+                    else
+                    {
+                        fg = ConsoleColor.White;
+                    }
+                    sb.DrawText(startX + c, topY + r, ch.ToString(), fg, pal.CanvasBg);
+                }
+            }
+        }
 
         public static readonly string[] RapporteurBanner = new string[]
         {
@@ -39,27 +62,16 @@ namespace RapporteurDos
 
         private static readonly string[][] BigDigits = new string[][]
         {
-            // 0
             new string[] { " ### ", "#   #", "#   #", "#   #", " ### " },
-            // 1
             new string[] { "  #  ", " ##  ", "  #  ", "  #  ", " ### " },
-            // 2
             new string[] { " ### ", "#   #", "  ## ", " #   ", "#####" },
-            // 3
             new string[] { "#### ", "    #", " ### ", "    #", "#### " },
-            // 4
             new string[] { "#   #", "#   #", "#####", "    #", "    #" },
-            // 5
             new string[] { "#####", "#    ", "#### ", "    #", "#### " },
-            // 6
             new string[] { " ### ", "#    ", "#### ", "#   #", " ### " },
-            // 7
             new string[] { "#####", "   # ", "  #  ", " #   ", " #   " },
-            // 8
             new string[] { " ### ", "#   #", " ### ", "#   #", " ### " },
-            // 9
             new string[] { " ### ", "#   #", " ####", "    #", " ### " },
-            // : (index 10)
             new string[] { "     ", "  #  ", "     ", "  #  ", "     " }
         };
 

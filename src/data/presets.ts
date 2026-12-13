@@ -1,6 +1,13 @@
 import { CommitteeState, Delegation, PresetId, ProjectorConfig } from '../types/mun';
 import { createId } from '../utils/calculations';
-import { UN_MEMBER_STATES } from './unMemberStates';
+import {
+  WUMUN_51_ALL,
+  WUMUN_51_COPUOS,
+  WUMUN_51_ICJ,
+  WUMUN_51_IMO,
+  WUMUN_51_SC,
+  WUMUN_51_UNCCD,
+} from './wumun51';
 
 export const DEFAULT_PROJECTOR_CONFIG: ProjectorConfig = {
   scene: 'follow',
@@ -20,7 +27,7 @@ export const DEFAULT_PROJECTOR_CONFIG: ProjectorConfig = {
   showAnnouncementBanner: false,
   bannerText: '',
   holdScreenTitle: 'Committee in Recess',
-  holdScreenSubtitle: 'Please stand by for the Chair to resume session.',
+  holdScreenSubtitle: 'Session will resume shortly.',
 };
 
 const P5_NAMES = new Set([
@@ -29,9 +36,10 @@ const P5_NAMES = new Set([
   'russian federation',
   'united kingdom',
   'united states',
+  'united states of america',
 ]);
 
-function makeDelegations(names: string[], prefix: string): Delegation[] {
+function makeDelegations(names: readonly string[], prefix: string): Delegation[] {
   return [...names]
     .sort((a, b) => a.localeCompare(b))
     .map((name) => ({
@@ -98,7 +106,7 @@ function makeBaseCommittee(overrides: {
 export function createBlankCommitteePreset(): CommitteeState {
   return makeBaseCommittee({
     committeeName: 'Untitled Committee',
-    sessionLabel: 'Blank Session',
+    sessionLabel: 'WUMUN 51',
     delegations: [],
     enableP5Veto: false,
     gslSeconds: 30,
@@ -108,112 +116,90 @@ export function createBlankCommitteePreset(): CommitteeState {
 export function createGeneralAssemblyPreset(): CommitteeState {
   return makeBaseCommittee({
     committeeName: 'General Assembly',
-    sessionLabel: 'UN General Assembly Plenary (193 Member States)',
-    delegations: makeDelegations([...UN_MEMBER_STATES], 'ga'),
-    enableP5Veto: false,
-    gslSeconds: 60,
-  });
-}
-
-export function createSocialHumanitarianPreset(): CommitteeState {
-  const members = [
-    'Argentina',
-    'Australia',
-    'Bangladesh',
-    'Brazil',
-    'Canada',
-    'Colombia',
-    'Costa Rica',
-    'DRC',
-    'Egypt',
-    'Ethiopia',
-    'France',
-    'Germany',
-    'India',
-    'Indonesia',
-    'Italy',
-    'Japan',
-    'Jordan',
-    'Kenya',
-    'Mexico',
-    'Netherlands',
-    'Norway',
-    'Philippines',
-    'Poland',
-    'South Africa',
-  ];
-
-  return makeBaseCommittee({
-    committeeName: 'Social Humanitarian',
-    sessionLabel: 'Third Committee (SOCHUM)',
-    delegations: makeDelegations(members, 'sochum'),
+    sessionLabel: 'WUMUN 51 · Plenary',
+    delegations: makeDelegations(WUMUN_51_ALL, 'ga'),
     enableP5Veto: false,
     gslSeconds: 60,
   });
 }
 
 export function createLegalCommitteePreset(): CommitteeState {
-  const members = [
-    'Australia',
-    'Austria',
-    'Belgium',
-    'Brazil',
-    'Canada',
-    'Chile',
-    'China',
-    'Egypt',
-    'Finland',
-    'France',
-    'Germany',
-    'India',
-    'Ireland',
-    'Italy',
-    'Japan',
-    'Mexico',
-    'Netherlands',
-    'New Zealand',
-    'Nigeria',
-    'Republic of Korea',
-    'Russian Federation',
-    'Singapore',
-    'South Africa',
-    'Switzerland',
-  ];
-
   return makeBaseCommittee({
     committeeName: 'Legal Committee',
-    sessionLabel: 'Sixth Committee (Legal)',
-    delegations: makeDelegations(members, 'legal'),
+    sessionLabel: 'WUMUN 51 · Sixth Committee',
+    delegations: makeDelegations(WUMUN_51_ALL, 'legal'),
+    enableP5Veto: false,
+    gslSeconds: 60,
+  });
+}
+
+export function createPolSecPreset(): CommitteeState {
+  return makeBaseCommittee({
+    committeeName: 'Political & Security',
+    sessionLabel: 'WUMUN 51 · PolSec',
+    delegations: makeDelegations(WUMUN_51_ALL, 'polsec'),
+    enableP5Veto: false,
+    gslSeconds: 60,
+  });
+}
+
+export function createSocialHumanitarianPreset(): CommitteeState {
+  return makeBaseCommittee({
+    committeeName: 'Social & Humanitarian',
+    sessionLabel: 'WUMUN 51 · SocHum',
+    delegations: makeDelegations(WUMUN_51_ALL, 'sochum'),
     enableP5Veto: false,
     gslSeconds: 60,
   });
 }
 
 export function createSecurityCouncilPreset(): CommitteeState {
-  const members = [
-    'Algeria',
-    'China',
-    'Denmark',
-    'France',
-    'Greece',
-    'Guyana',
-    'Pakistan',
-    'Panama',
-    'Republic of Korea',
-    'Russian Federation',
-    'Sierra Leone',
-    'Slovenia',
-    'Somalia',
-    'United Kingdom',
-    'United States',
-  ];
-
   return makeBaseCommittee({
     committeeName: 'Security Council',
-    sessionLabel: 'UN Security Council',
-    delegations: makeDelegations(members, 'unsc'),
+    sessionLabel: 'WUMUN 51 · Security Council',
+    delegations: makeDelegations(WUMUN_51_SC, 'sc'),
     enableP5Veto: true,
     gslSeconds: 30,
+  });
+}
+
+export function createUnccdPreset(): CommitteeState {
+  return makeBaseCommittee({
+    committeeName: 'UNCCD',
+    sessionLabel: 'WUMUN 51 · Combat Desertification',
+    delegations: makeDelegations(WUMUN_51_UNCCD, 'unccd'),
+    enableP5Veto: false,
+    gslSeconds: 45,
+  });
+}
+
+export function createCopuosPreset(): CommitteeState {
+  return makeBaseCommittee({
+    committeeName: 'COPUOS',
+    sessionLabel: 'WUMUN 51 · Outer Space',
+    delegations: makeDelegations(WUMUN_51_COPUOS, 'copuos'),
+    enableP5Veto: false,
+    gslSeconds: 45,
+  });
+}
+
+export function createImoPreset(): CommitteeState {
+  return makeBaseCommittee({
+    committeeName: 'IMO',
+    sessionLabel: 'WUMUN 51 · Maritime Organization',
+    delegations: makeDelegations(WUMUN_51_IMO, 'imo'),
+    enableP5Veto: false,
+    gslSeconds: 45,
+  });
+}
+
+export function createIcjPreset(): CommitteeState {
+  return makeBaseCommittee({
+    committeeName: 'International Court of Justice',
+    sessionLabel: 'WUMUN 51 · ICJ',
+    delegations: makeDelegations(WUMUN_51_ICJ, 'icj'),
+    enableP5Veto: false,
+    gslSeconds: 60,
   });
 }
 
@@ -227,27 +213,57 @@ export interface CommitteePresetOption {
 export const COMMITTEE_PRESETS: CommitteePresetOption[] = [
   {
     id: 'general-assembly',
-    code: 'Preset A',
+    code: 'GA',
     label: 'General Assembly',
-    subtitle: '193 Member States · 60s GSL · Full UN Plenary',
+    subtitle: '80 Member States · 60s GSL',
   },
   {
-    id: 'social-humanitarian',
-    code: 'Preset B',
-    label: 'Social Humanitarian',
-    subtitle: '24 Member States · 60s GSL · Third Committee (SOCHUM)',
-  },
-  {
-    id: 'legal-committee',
-    code: 'Preset C',
+    id: 'legal',
+    code: 'LEGAL',
     label: 'Legal Committee',
-    subtitle: '24 Member States · 60s GSL · Sixth Committee (Legal)',
+    subtitle: '80 Member States · 60s GSL',
+  },
+  {
+    id: 'polsec',
+    code: 'POLSEC',
+    label: 'Political & Security',
+    subtitle: '80 Member States · 60s GSL',
+  },
+  {
+    id: 'sochum',
+    code: 'SOCHUM',
+    label: 'Social & Humanitarian',
+    subtitle: '80 Member States · 60s GSL',
   },
   {
     id: 'security-council',
-    code: 'Preset D',
+    code: 'SC',
     label: 'Security Council',
-    subtitle: '15 Member States · 30s GSL · P5 Veto Enabled',
+    subtitle: '15 Member States · 30s GSL · P5 Veto',
+  },
+  {
+    id: 'unccd',
+    code: 'UNCCD',
+    label: 'UNCCD',
+    subtitle: '40 Member States · 45s GSL',
+  },
+  {
+    id: 'copuos',
+    code: 'COPUOS',
+    label: 'COPUOS',
+    subtitle: '38 Member States · 45s GSL',
+  },
+  {
+    id: 'imo',
+    code: 'IMO',
+    label: 'IMO',
+    subtitle: '40 Member States · 45s GSL',
+  },
+  {
+    id: 'icj',
+    code: 'ICJ',
+    label: 'International Court of Justice',
+    subtitle: '15 Member States · 60s GSL',
   },
 ];
 
@@ -255,12 +271,22 @@ export function buildPresetState(preset: PresetId): CommitteeState {
   switch (preset) {
     case 'general-assembly':
       return createGeneralAssemblyPreset();
-    case 'social-humanitarian':
-      return createSocialHumanitarianPreset();
-    case 'legal-committee':
+    case 'legal':
       return createLegalCommitteePreset();
+    case 'polsec':
+      return createPolSecPreset();
+    case 'sochum':
+      return createSocialHumanitarianPreset();
     case 'security-council':
       return createSecurityCouncilPreset();
+    case 'unccd':
+      return createUnccdPreset();
+    case 'copuos':
+      return createCopuosPreset();
+    case 'imo':
+      return createImoPreset();
+    case 'icj':
+      return createIcjPreset();
     case 'blank':
     default:
       return createBlankCommitteePreset();
